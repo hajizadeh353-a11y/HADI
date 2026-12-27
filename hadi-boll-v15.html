@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><title>Hadi BOLL v15</title>
+<style>
+body{margin:0;background:#080b11;color:#e8edf5;font:15px/1.8 Tahoma,sans-serif;padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom)}
+.r{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;align-items:center}
+select,input,button{font:inherit;padding:8px;border-radius:6px;border:1px solid #3a4d6e;background:#18253b;color:inherit;flex:1;min-width:70px}
+input[type=checkbox]{flex:none;min-width:0}
+button{background:#e0b354;color:#080b11;font-weight:bold;border:0}
+canvas{width:100%;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body{overflow-anchor:none;font-variant-numeric:tabular-nums}
+#msg{height:2em;overflow:hidden;font-size:12px}
+#price{font-size:22px;text-align:center;height:2.2em;overflow:hidden;white-space:nowrap}
+body.light{background:#fff;color:#111827}
+body.light select,body.light input,body.light button:not(#go,#theme,#zi,#zo,#now,#pause,#save){background:#eef2f7;border-color:#b6c2d4}
+body.light td{border-color:#d5dde8}
+#ses{font-size:13px}
+.tl{position:relative;height:18px;margin:2px 0;background:#8884;border-radius:4px;direction:ltr}
+.tl i,.tl b{position:absolute;top:0;bottom:0}
+.tl i{font-style:normal;font-size:11px;line-height:18px;color:#fff;overflow:hidden;white-space:nowrap;padding-left:3px;box-sizing:border-box}
+.tl b{width:3px;background:#ef4444}
+#rp{border:1px solid #8886;border-radius:6px;padding:6px 8px;margin:8px 0}
+summary{font-weight:bold;cursor:pointer}
+table{width:100%;table-layout:fixed;overflow-wrap:anywhere;border-collapse:collapse;font-size:12px}td{border-bottom:1px solid #2a3a57;padding:3px}
+</style></head><body>
+<div class="r"><select id="ex"><option value="bybit" selected>Bybit</option><option value="binance">Binance</option><option value="xt">XT</option></select>
+<input id="sym" value="BTCUSDT" dir="ltr" autocapitalize="characters"><select id="tf"><option value="5m">کندل ۵ دقیقه</option><option value="15m" selected>کندل ۱۵ دقیقه</option><option value="30m">کندل ۳۰ دقیقه</option><option value="1h">کندل ۱ ساعته</option><option value="4h">کندل ۴ ساعته</option><option value="1d">کندل روزانه</option><option value="1w">کندل هفتگی</option><option value="1M">کندل ماهانه</option></select><button id="theme">روشن / تیره</button><button id="go">نمایش</button></div>
+<div class="r" id="boxes" dir="ltr"></div>
+<div id="msg"></div>
+<canvas id="c"></canvas>
+<div class="r" id="mark"></div>
+<div id="ses"></div>
+<div id="price"></div>
+<div class="r"><button id="zi">＋</button><button id="zo">－</button><button id="now">آخرین قیمت</button><button id="pause">توقف به‌روزرسانی</button><button id="save">ذخیره عکس</button></div>
+<details id="rp"><summary>⏪ تمرین بک‌تست</summary>
+<p>روی هر کندل یک بار بزن و «تحلیل تا این کندل» را انتخاب کن.</p>
+<details><summary>انتخاب با تاریخ</summary>
+<div class="r"><label>از <input type="datetime-local" id="rpFrom"></label></div>
+<div class="r"><label>تا <input type="datetime-local" id="rpTo"></label></div>
+<div class="r"><button id="rpGo">شروع بازپخش</button><button id="rpAll">نمایش کل بازه</button><button id="rpExit">بازگشت به زنده</button></div>
+</details>
+<div class="r">نظر من: <button id="vUp">صعودی</button><button id="vDn">نزولی</button><button id="vRg">رنج</button></div>
+<div class="r"><button id="rp1">۱ کندل ⏭</button><button id="rp5">۵ کندل ⏭</button><button id="rpPlay">پخش خودکار</button></div>
+<label><input type="checkbox" id="rpHide"> تحلیل برنامه تا ثبت نظر من پنهان باشد</label>
+<div id="rpMsg"></div><div id="rpOut"></div></details>
+<div id="top"></div>
+<div id="out"></div>
+<script>
+const $=id=>document.getElementById(id),TF=['5m','15m','30m','1h','4h','1d','1w','1M'],MS=[3e5,9e5,18e5,36e5,144e5,864e5,6048e5,26298e5],COL=['#e5e7eb','#facc15','#22c55e','#fb923c','#c084fc','#2dd4bf','#38bdf8','#f472b6'],ON=[0,1,0,0,0,0,0,0];
+async function klines(ex,s,tf,to){
+ let url;
+ if(ex=='binance')url=`https://fapi.binance.com/fapi/v1/klines?symbol=${s}&interval=${tf}&limit=${tf=='5m'?1000:500}`;
+ else if(ex=='bybit')url=`https://api.bybit.com/v5/market/kline?category=linear&symbol=${s}&interval=${{'5m':5,'15m':15,'30m':30,'1h':60,'4h':240,'1d':'D','1w':'W','1M':'M'}[tf]}&limit=${tf=='5m'?1000:500}`;
+ else url=`https://fapi.xt.com/future/market/v1/public/q/kline?symbol=${s.replace(/USDT$/,'_usdt').toLowerCase()}&interval=${tf}&limit=${tf=='5m'?1000:500}`;
+ if(to)url=url.replace(/limit=\d+/,'limit=1000')+(ex=='bybit'?'&end=':'&endTime=')+to;
+ const j=await(await fetch(url,{cache:'no-store'})).json();
+ const rows=ex=='binance'?j:ex=='bybit'?j.result?.list:j.result;
+ if(to&&Array.isArray(rows)&&!rows.length)return[];
+ if(!Array.isArray(rows)||!rows.length)throw Error('نماد در این صرافی پیدا نشد');
+ const a=rows.map(k=>ex=='xt'?{t:+k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.a}:{t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}).sort((x,y)=>x.t-y.t);
+ if(to)return a;
+ const d=new Date(a.at(-1).t);d.setUTCMonth(d.getUTCMonth()+1);
+ const end=tf=='1M'?+d:a.at(-1).t+{'5m':3e5,'15m':9e5,'30m':18e5,'1h':36e5,'4h':144e5,'1d':864e5,'1w':6048e5}[tf];
+ const price=a.at(-1).c,live=end>Date.now()?a.pop():null; // تحلیل روی کندل بسته، قیمت لحظه‌ای جدا
+ if(a.length<30)throw Error('سابقه این ارز در این تایم‌فریم کافی نیست');
+ return{a,live,price};
+}
+
+const f=v=>+v.toPrecision(6)+'';
+function ema(v,n){let k=2/(n+1),e=v[0];return v.map(x=>e=x*k+e*(1-k))}
+function boll(v){return v.map((_,i)=>{if(i<19)return null;const s=v.slice(i-19,i+1),m=s.reduce((a,b)=>a+b)/20,d=Math.sqrt(s.reduce((a,b)=>a+(b-m)**2,0)/20);return{m,u:m+2*d,l:m-2*d}})}
+function sar(a){
+ let up=a[1].c>a[0].c,s=up?a[0].l:a[0].h,ep=up?a[0].h:a[0].l,af=.02;const r=[{s,up}];
+ for(let i=1;i<a.length;i++){const k=a[i],p=a[i-1],q=a[i-2]||p;
+  s+=af*(ep-s);s=up?Math.min(s,p.l,q.l):Math.max(s,p.h,q.h);
+  if(up?k.l<s:k.h>s){up=!up;s=ep;ep=up?k.h:k.l;af=.02}
+  else if(up?k.h>ep:k.l<ep){ep=up?k.h:k.l;af=Math.min(af+.02,.2)}
+  r.push({s,up})}
+ return r;
+}
+function analyze({a,live,price}){
+ const n=a.length,C=a.map(k=>k.c),E=[7,25,99].map(p=>ema(C,p)),B=boll(C),S=sar(a),last=a[n-1],p=last.c;
+ const atr=a.slice(-14).reduce((s,k)=>s+k.h-k.l,0)/14,L=3,H=[],Lo=[],ev=[],ob=[];
+ let lh=null,ll=null,trend=0,sweep=0;
+ for(let i=2*L;i<n;i++){
+  const j=i-L,w=a.slice(j-L,i+1),k=a[i];
+  if(a[j].h==Math.max(...w.map(x=>x.h))){lh={i:j,v:a[j].h};H.push(lh)}
+  if(a[j].l==Math.min(...w.map(x=>x.l))){ll={i:j,v:a[j].l};Lo.push(ll)}
+  for(const[piv,d]of[[lh,1],[ll,-1]]){
+   if(!piv||piv.used)continue;
+   if((k.c-piv.v)*d>0){piv.used=1;ev.push({i,from:piv.i,v:piv.v,d,n:trend==-d?'CHoCH':'BOS'});trend=d;
+    for(let m=i-1;m>piv.i;m--)if((a[m].c-a[m].o)*d<0){ob.push({i:m,d,h:a[m].h,l:a[m].l,at:i});break}}
+   else if(i>=n-4&&((d>0?k.h:k.l)-piv.v)*d>0)sweep=-d;
+  }
+ }
+ const obs=ob.filter(o=>!a.slice(o.at+1).some(k=>o.d>0?k.c<o.l:k.c>o.h)).slice(-3);
+ const fvg=[];
+ for(let i=Math.max(2,n-100);i<n;i++){const x=a[i-2],y=a[i];
+  for(const[d,lo,hi]of[[1,x.h,y.l],[-1,y.h,x.l]])if(hi-lo>atr*.3&&!a.slice(i+1).some(k=>d>0?k.l<=lo:k.h>=hi))fvg.push({i:i-1,d,l:lo,h:hi})}
+ const cl=[];
+ for(const q of[...H,...Lo].sort((x,y)=>x.v-y.v)){const c=cl.at(-1);if(c&&q.v-c.v<atr*.5){c.v=(c.v*c.t+q.v)/(c.t+1);c.t++}else cl.push({v:q.v,t:1})}
+ const lv=cl.filter(c=>c.t>1),sup=lv.filter(c=>c.v<p).slice(-3).reverse(),res=lv.filter(c=>c.v>p).slice(0,3);
+ // نقدینگی: سقف/کف‌های دست‌نخورده
+ const free=(arr,d)=>arr.filter(q=>q.i>n-150&&!a.slice(q.i+1).some(k=>d>0?k.h>q.v:k.l<q.v)).sort((x,y)=>(x.v-y.v)*d).slice(0,2);
+ const bsl=free(H,1),ssl=free(Lo,-1);
+ const why=[];let sc=0;const add=(v,t)=>{sc+=v;why.push([v,t])};
+ const [e7,e25,e99]=E.map(e=>e[n-1]);
+ if(e7>e25&&e25>e99)add(2,'EMA ها صعودی مرتب‌اند');else if(e7<e25&&e25<e99)add(-2,'EMA ها نزولی مرتب‌اند');
+ add(p>e99?1:-1,'قیمت '+(p>e99?'بالای':'زیر')+' EMA99');
+ add(S[n-1].up?1:-1,'SAR '+(S[n-1].up?'صعودی':'نزولی'));
+ add(p>B[n-1].m?1:-1,'قیمت '+(p>B[n-1].m?'بالای':'زیر')+' خط میانی بولینگر');
+ if(trend)add(2*trend,'ساختار بازار '+(trend>0?'صعودی':'نزولی')+' ('+ev.at(-1).n+')');
+ if(sweep)add(sweep,'جمع‌آوری نقدینگی '+(sweep>0?'زیر کف':'بالای سقف'));
+ if(sup[0]&&p-sup[0].v<atr)add(1,'نزدیک حمایت');
+ if(res[0]&&res[0].v-p<atr)add(-1,'نزدیک مقاومت');
+ const side=sc>=4?1:sc<=-4?-1:0;let plan=null;
+ if(side){
+  const near=(side>0?sup:res)[0];
+  let sl=near&&Math.abs(p-near.v)<2.5*atr?near.v-side*.3*atr:p-side*1.5*atr;
+  if(Math.abs(p-sl)<atr)sl=p-side*atr;
+  const risk=Math.abs(p-sl),tg=(side>0?res:sup).map(c=>c.v).filter(v=>Math.abs(v-p)>=risk);
+  const t1=tg[0]??p+side*1.5*risk,t2=tg[1]??p+side*Math.max(2.5*risk,Math.abs(t1-p)+risk);
+  plan={sl,t1,t2,rr:Math.abs(t1-p)/risk};
+ }
+ // بک‌تست قانون SAR → خط بعدی بولینگر
+ let w=0,t=0,R=0;
+ for(let i=20;i<n-1;i++){if(S[i].up==S[i-1].up)continue;
+  const d=S[i].up?1:-1,e=C[i],stop=S[i].s,risk=(e-stop)*d;
+  const tar=(d>0?[B[i].m,B[i].u]:[B[i].m,B[i].l]).find(v=>(v-e)*d>e*.002);
+  if(!tar||risk<=0)continue;
+  for(let j=i+1;j<n;j++){const k=a[j],hitS=d>0?k.l<=stop:k.h>=stop,hitT=d>0?k.h>=tar:k.l<=tar;
+   if(hitS||hitT){t++;const fee=e*.002/risk;if(hitS)R-=1+fee;else{w++;R+=(tar-e)*d/risk-fee}break}}
+ }
+ return{atr,live,price,a,n,E,B,S,p,H,Lo,ev,obs,fvg:fvg.slice(-4),sup,res,bsl,ssl,sc,why,side,plan,bt:{t,w,R}};
+}
+
+function band(v){const m=v.reduce((a,b)=>a+b,0)/20,d=Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/20);return[m+2*d,m,m-2*d]}
+// باند هر تایم‌فریم در لحظه هر کندل ۵ دقیقه (بدون نگاه به آینده)
+// شروع کندل: هفته از دوشنبه و ماه از روز اول (UTC)
+function bk(t,ms){if(ms==26298e5){const d=new Date(t);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)}const o=ms==6048e5?3456e5:0;return Math.floor((t-o)/ms)*ms+o}
+function series(base,h,ms,bm){return base.map(k=>{const t=ms<bm?Math.min(k.t+bm-1,Date.now()):k.t,s=bk(t,ms);let n=h.length;while(n&&h[n-1].t>=s)n--;return n<19?null:band(h.slice(n-19,n).map(q=>q.c).concat(k.c))})}
+// EMA7 و SAR هر تایم‌فریم در لحظه هر کندل ۵ دقیقه
+function extra(base,h,ms,bm){
+ let e=h[0].c,up=h[1].c>h[0].c,v=up?h[0].l:h[0].h,ep=up?h[0].h:h[0].l,af=.02;
+ const st=[{e,up,v,ep,af}];
+ for(let i=1;i<h.length;i++){const k=h[i],a=h[i-1],b=h[i-2]||a;
+  e=k.c*.25+e*.75;v+=af*(ep-v);v=up?Math.min(v,a.l,b.l):Math.max(v,a.h,b.h);
+  if(up?k.l<v:k.h>v){up=!up;v=ep;ep=up?k.h:k.l;af=.02}
+  else if(up?k.h>ep:k.l<ep){ep=up?k.h:k.l;af=Math.min(af+.02,.2)}
+  st.push({e,up,v,ep,af})}
+ let cur=0,hh=0,ll=0;
+ return base.map(k=>{
+  // تایم پایین‌تر از کندل: مقدار آخرین کندل آن تایم داخل همین کندل
+  if(ms<bm){let i=h.length-1;const end=k.t+bm;while(i>=0&&h[i].t>=end)i--;return i<7?null:{e:st[i].e,sar:st[i].v,u:st[i].up}}
+  const t=bk(k.t,ms);
+  if(t!=cur){cur=t;hh=k.h;ll=k.l}else{hh=Math.max(hh,k.h);ll=Math.min(ll,k.l)}
+  let n=h.length;while(n&&h[n-1].t>=t)n--;if(n<7)return null;
+  const q=st[n-1],a=h[n-1],b=h[n-2];let sar=q.v+q.af*(q.ep-q.v),u=q.up;
+  sar=u?Math.min(sar,a.l,b.l):Math.max(sar,a.h,b.h);
+  if(u?ll<sar:hh>sar){sar=u?Math.max(q.ep,hh):Math.min(q.ep,ll);u=!u}
+  return{e:k.c*.25+q.e*.75,sar,u}});
+}
+const SHOW={BOLL:1,EMA7:1,SAR:1,'S/R':1,SMC:1,TREND:1,PAT:1,SESS:1,ZONE:1};
+// روند و کانال: رگرسیون ۵۰ کندل بسته آخر
+function trend(a){
+ const w=a.a.slice(-50),n=w.length,mx=(n-1)/2,my=w.reduce((q,k)=>q+k.c,0)/n;
+ let u=0,v=0;w.forEach((k,i)=>{u+=(i-mx)*(k.c-my);v+=(i-mx)**2});
+ const m=u/v,at=i=>my+m*(i-mx),dev=w.map((k,i)=>k.c-at(i)),d=Math.abs(m*(n-1))<a.atr*2?0:m>0?1:-1;
+ return{d,name:d>0?'صعودی ▲':d<0?'نزولی ▼':'رنج ◆',t0:w[0].t,t1:w[n-1].t,y0:at(0),y1:at(n-1),up:Math.max(...dev),dn:Math.min(...dev)};
+}
+const THEME={dark:{bg:'#080b11',fg:'#ffffff',box:'#18253b',c:['#e5e7eb','#facc15','#22c55e','#fb923c','#c084fc','#2dd4bf','#38bdf8','#f472b6']},light:{bg:'#ffffff',fg:'#111827',box:'#e5eaf2',c:['#334155','#b45309','#15803d','#c2410c','#7e22ce','#0f766e','#0369a1','#be185d']}};
+let T=THEME.dark,theme='dark';
+function setTheme(n){theme=n;T=THEME[n];COL.splice(0,8,...T.c);document.body?.classList.toggle('light',n=='light');
+ [...($('boxes').children||[])].slice(0,8).forEach((l,j)=>l.style.color=COL[j]);try{localStorage.setItem('hbTheme',n)}catch(e){}
+ if(D){draw();table()}}
+let HOLD=null,LOCK={},PAUSE=0,D=null,Q=null,busy=false,N=innerWidth<700?72:144,off=0,step=1;
+async function load(q){
+ const all=await Promise.all(TF.map((t,j)=>klines(q.ex,q.s,t).catch(e=>{if(j>4&&t!=q.tf)return null;throw e})));
+ return build(q,all);
+}
+function build(q,all){
+ const bi=TF.indexOf(q.tf),bm=MS[bi],b=all[bi],base=b.live?b.a.concat(b.live):b.a;
+ const H=all.map(z=>!z?null:z.live?z.a.concat(z.live):z.a);
+ return{A:all.map(z=>z&&analyze(z)),base,price:base.at(-1).c,B:H.map((h,i)=>h?series(base,h,MS[i],bm):base.map(()=>null)),X:H.map((h,i)=>h?extra(base,h,MS[i],bm):base.map(()=>null))};
+}
+function draw(){
+ sessions();
+ if(!D)return;const cv=$('c'),phone=innerWidth<700,W=phone?1000:1650,H=phone?1300:950;
+ if(cv.width!=W||cv.height!=H){cv.width=W;cv.height=H}
+ const x=cv.getContext('2d'),n=D.base.length;x.direction='ltr';N=Math.round(Math.max(30,Math.min(N,n,300)));off=Math.max(0,Math.min(off,n-N));
+ const end=n-Math.round(off),s=end-N,pw=W-165;step=pw/(N+1);
+ let v=[];for(let i=s;i<end;i++)v.push(D.base[i].h,D.base[i].l);
+ let hi=Math.max(...v),lo=Math.min(...v);
+ // مقیاس عمودی ثابت می‌ماند مگر قیمت از کادر بیرون برود
+ const key=[N,Math.round(off),Q.s,Q.tf].join();
+ if(LOCK.key!=key||hi>LOCK.hi||lo<LOCK.lo||LOCK.hi-LOCK.lo>(hi-lo)*2.2){const p=(hi-lo)*.3;LOCK={key,hi:hi+p,lo:lo-p}}
+ hi=LOCK.hi;lo=LOCK.lo;
+ const X=i=>(i-s+.5)*step,Y=a=>60+(hi-a)/(hi-lo)*(H-80);
+ const line=(a,b,c,d,col,w=2,dash=[])=>{x.beginPath();x.setLineDash(dash);x.strokeStyle=col;x.lineWidth=w;x.moveTo(a,b);x.lineTo(c,d);x.stroke();x.setLineDash([])};
+ const text=(t,a,b,c,z=20)=>{x.fillStyle=c;x.font=z+'px Tahoma';x.fillText(t,a,b)};
+ x.fillStyle=T.bg;x.fillRect(0,0,W,H);
+ for(let i=s;i<end;i++){const k=D.base[i],c=k.c>=k.o?'#26a69a':'#ef5350';line(X(i),Y(k.h),X(i),Y(k.l),c);x.fillStyle=c;x.fillRect(X(i)-step*.35,Y(Math.max(k.o,k.c)),step*.7,Math.max(1,Math.abs(Y(k.o)-Y(k.c))))}
+ const lab=[{v:D.price,t:'Price',c:T.fg}];
+ // نواحی حمایت (سبز) و مقاومت (قرمز) هر تایم‌فریم
+ if(SHOW['S/R'])D.A.forEach((a,j)=>{if(!ON[j]||!a)return;for(const[z,n,rgb,col]of[[a.res[0],'R','239,68,68','#f87171'],[a.sup[0],'S','34,197,94','#4ade80']]){if(!z||z.v>hi||z.v<lo)continue;
+  const h=a.atr*.15,y=Y(z.v+h),ht=Math.max(6,Y(z.v-h)-y);x.fillStyle=`rgba(${rgb},.2)`;x.fillRect(0,y,pw,ht);line(0,Y(z.v),pw,Y(z.v),col,1);text(TF[j]+' '+n,8+j*75,Y(z.v)-4,col,18);lab.push({v:z.v,t:TF[j]+' '+n,c:col})}});
+ D.B.forEach((b,j)=>{if(!ON[j])return;
+  for(let i=s+1;i<end;i++)if(SHOW.BOLL&&b[i-1])for(let k=0;k<3;k++)line(X(i-1),Y(b[i-1][k]),X(i),Y(b[i][k]),COL[j],k==1?3.5:4.5);
+  const E=D.X[j];
+  for(let i=s;i<end;i++){const q=E[i];if(!q)continue;
+   if(SHOW.EMA7&&i>s&&E[i-1])line(X(i-1),Y(E[i-1].e),X(i),Y(q.e),COL[j],2,[14,4,2,4]);
+   if(SHOW.SAR&&(i==end-1||bk(D.base[i].t,MS[j])!=bk(D.base[i+1].t,MS[j]))){x.beginPath();x.arc(X(i),Y(q.sar),3.5+j,0,7);x.fillStyle=COL[j];x.fill()}}
+  const q=E[end-1];if(q){if(SHOW.EMA7)lab.push({v:q.e,t:TF[j]+' E7',c:COL[j]});if(SHOW.SAR)lab.push({v:q.sar,t:TF[j]+' SAR',c:COL[j]})}
+  const z=b[end-1];if(SHOW.BOLL&&z)lab.push({v:z[0],t:TF[j]+' U',c:COL[j]},{v:z[2],t:TF[j]+' L',c:COL[j]})});
+ // اسمارت مانی: اوردربلاک، FVG، شکست ساختار و نقدینگی هر تایم‌فریم
+ if(SHOW.SMC){x.save();x.beginPath();x.rect(0,45,pw,H-45);x.clip();
+  const xi=t=>{let i=s;while(i<end-1&&D.base[i].t<t)i++;return X(i)};
+  D.A.forEach((a,j)=>{if(!ON[j]||!a)return;
+   for(const[z,n]of[[a.obs.at(-1),'OB'],[a.fvg.at(-1),'FVG']]){if(!z)continue;const l=xi(a.a[z.i].t),y=Y(z.h),h=Y(z.l)-y;
+    x.fillStyle=z.d>0?'rgba(34,197,94,.1)':'rgba(239,68,68,.1)';x.fillRect(l,y,pw-l,h);x.setLineDash([6,4]);x.strokeStyle=COL[j];x.lineWidth=1;x.strokeRect(l,y,pw-l,h);x.setLineDash([]);text(TF[j]+' '+n,l+4,y+16,COL[j],15)}
+   const e=a.ev.at(-1);if(e){const l=xi(a.a[e.from].t),q=xi(a.a[e.i].t);line(l,Y(e.v),q,Y(e.v),COL[j],2,[3,3]);text(TF[j]+' '+e.n+(e.d>0?' ↑':' ↓'),(l+q)/2-30,Y(e.v)-5,COL[j],16)}
+   for(const[z,n]of[[a.bsl[0],'BSL'],[a.ssl[0],'SSL']])if(z&&z.v<hi&&z.v>lo)lab.push({v:z.v,t:TF[j]+' '+n,c:COL[j]});
+  });x.restore()}
+ if(SHOW.TREND){x.save();x.beginPath();x.rect(0,45,pw,H-45);x.clip();
+  const bm=MS[TF.indexOf(Q.tf)],xt=t=>X(s+(t-D.base[s].t)/bm);
+  D.A.forEach((a,j)=>{if(!ON[j]||!a)return;const c=trend(a),l=xt(c.t0),q=xt(c.t1);
+   for(const[o,dash]of[[c.up,[]],[0,[3,7]],[c.dn,[]]])line(l,Y(c.y0+o),q,Y(c.y1+o),COL[j],o?3:1,dash);
+   // خط روند از دو کف (صعودی) یا دو سقف (نزولی) آخر
+   const z=(c.d>0?a.Lo:c.d<0?a.H:[]).slice(-2);if(z.length==2){const[m,n]=z,t0=a.a[m.i].t,t1=a.a[n.i].t,T=D.base[end-1].t,y=m.v+(n.v-m.v)*(T-t0)/(t1-t0);line(xt(t0),Y(m.v),xt(T),Y(y),COL[j],4,[16,6])}
+   text(TF[j]+' '+c.name,Math.max(8,Math.min(q,pw-150)),Math.max(100,Math.min(H-10,Y(c.y1+c.up)-6+j*26)),COL[j],22)});x.restore()}
+ if(SHOW.PAT){x.save();x.beginPath();x.rect(0,45,pw,H-45);x.clip();
+  const bm=MS[TF.indexOf(Q.tf)],xt=t=>X(s+(t-D.base[s].t)/bm);let row=0;
+  D.A.forEach((a,j)=>{if(!ON[j]||!a)return;for(const p of patterns(a)){if(!p.ln.length)continue;
+   for(const[i1,v1,i2,v2]of p.ln)line(xt(a.a[i1].t),Y(v1),xt(a.a[i2].t),Y(v2),p.d>0?'#16a34a':p.d<0?'#dc2626':'#64748b',3);
+   text(TF[j]+' '+p.name,10,110+28*row++,COL[j],22)}});x.restore()}
+ if(SHOW.SESS)for(const z of ranges()){let i=s;while(i<end-1&&D.base[i].t<z.t)i++;
+  for(const[v,t]of[[z.h,z.n+' H'],[z.l,z.n+' L']])if(v<hi&&v>lo){line(X(i),Y(v),pw,Y(v),z.col,3,[10,4]);text(t,X(i)+4,Y(v)-5,z.col,16);lab.push({v,t,c:z.col})}}
+ if(SHOW.ZONE){const z=D.A[TF.indexOf(Q.tf)];if(z)for(const q of zones(z,D.price)){if(q.l>hi||q.h<lo)continue;
+  let i=s;while(i<end-1&&D.base[i].t<q.t)i++;const l=X(i),y=Y(Math.min(q.h,hi)),h=Math.max(8,Y(Math.max(q.l,lo))-y),rgb=q.d>0?'34,197,94':'239,68,68';
+  x.fillStyle=`rgba(${rgb},${q.strong?.4:.22})`;x.fillRect(l,y,pw-l,h);x.strokeStyle=`rgb(${rgb})`;x.lineWidth=q.strong?4:2;x.strokeRect(l,y,pw-l,h);
+  text(q.n+'  '+f(q.l)+' - '+f(q.h),Math.max(8,Math.min(l+6,pw-330)),q.d>0?y+h+20:y-7,`rgb(${rgb})`,20)}}
+ lab.sort((a,b)=>b.v-a.v);let prev=40;for(const u of lab)prev=u.y=Math.max(Y(u.v),prev+26);
+ let max=H-8;for(let i=lab.length-1;i>=0;i--)max=(lab[i].y=Math.min(lab[i].y,max))-26;
+ for(const u of lab){line(pw,Y(u.v),pw+10,u.y,u.c,1);text(u.t+' '+f(u.v),pw+13,u.y+6,u.c,18)}
+ if(HOLD&&HOLD.x<pw){const{x:hx,y:hy}=HOLD,pr=hi-(hy-60)/(H-80)*(hi-lo),k=D.base[Math.max(0,Math.min(end-1,Math.floor(hx/step)+s))];
+  line(hx,45,hx,H,T.fg,2,[6,5]);line(0,hy,pw,hy,T.fg,2,[6,5]);x.fillStyle='#e0b354';x.fillRect(pw,hy-26,165,52);text(f(pr),pw+10,hy+12,'#080b11',34);
+  const i=D.base.indexOf(k),chg=(k.c/k.o-1)*100,rows=[[new Date(k.t).toLocaleString('en-GB')],['Open',f(k.o)],['High',f(k.h)],['Low',f(k.l)],['Close',f(k.c)],['Change',chg.toFixed(2)+'%',chg<0?'#ef4444':'#22a55e'],['Range',((k.h-k.l)/k.o*100).toFixed(2)+'%']];
+  if(k.v)rows.push(['Volume',k.v.toLocaleString('en-US',{maximumFractionDigits:2})]);
+  TF.forEach((t,j)=>{if(!ON[j])return;const bb=D.B[j][i],q=D.X[j][i];if(bb)rows.push([t+' BOLL',bb.map(f).join(' / '),COL[j]]);if(q)rows.push([t+' EMA7 / SAR',f(q.e)+' / '+f(q.sar),COL[j]])});
+  const bw=470,px0=hx<pw/2?pw-bw-8:8;x.fillStyle=T.box;x.fillRect(px0,52,bw,rows.length*30+14);
+  rows.forEach(([n,v,c],m)=>{text(n,px0+10,80+m*30,c||T.fg,21);if(v){x.textAlign='right';text(v,px0+bw-10,80+m*30,c||T.fg,21);x.textAlign='left'}})}
+ VIEW={s,end};if(MARK){const i=D.base.findIndex(k=>k.t==MARK);if(i>=s&&i<end){line(X(i),45,X(i),H,'#e0b354',3,[8,5]);text('◀ کندل انتخابی',X(i)+6,H-12,'#e0b354',20)}}
+ x.fillStyle=T.bg;x.fillRect(0,0,pw,44);text(`Hadi BOLL v15  ${Q.s}  ${Q.ex}  ${Q.tf}  ${new Date().toLocaleString('en-GB')}`,10,32,'#e0b354',24);
+}
+function mainDir(){
+ const v=j=>{const z=D.A[j];if(!z)return 0;const q=judge(z);return q.t>=30&&q.w/q.t*100>=q.base+5?q.d:0},h1=v(3),h4=v(4);
+ return h1&&h4&&h1!=h4?0:h4||h1;
+}
+function signals(){
+ const p=D.price,n=D.A.slice(0,5).filter(a=>a.side>0).length,m=D.A.slice(0,5).filter(a=>a.side<0).length;
+ return`<h3>پیشنهاد: ${n>=3&&mainDir()>0?'<span style="color:#4ade80">خرید</span>':m>=3&&mainDir()<0?'<span style="color:#f87171">فروش</span>':'صبر (بدون تأیید جهت معتبر)'} (خرید ${n}، فروش ${m} از ۵ تایم)</h3><table><tr><td>تایم</td><td>پیشنهاد</td><td>ورود</td><td>حد ضرر</td><td>هدف ۱</td><td>هدف ۲</td></tr>`+D.A.map((a,j)=>{if(!a)return'';
+  const q=a.plan,old=q&&((p-q.sl)*a.side<=0||(p-q.t1)*a.side>=0||Math.abs(p-a.p)>Math.abs(a.p-q.sl)*.25);
+  return`<tr style="color:${old?'#8fa0bd':a.side>0?'#4ade80':a.side<0?'#f87171':'#e8edf5'}"><td dir="ltr">${TF[j]}</td><td>${a.side>0?'خرید':a.side<0?'فروش':'صبر'}${old?' (منقضی)':''}</td>${q&&!old?[a.p,q.sl,q.t1,q.t2].map(v=>`<td>${f(v)}</td>`).join(''):'<td>—</td>'.repeat(4)}</tr>`}).join('')+'</table>';
+}
+function smc(){
+ const z=o=>o?`<span style="color:${o.d>0?'#4ade80':'#f87171'}">${f(o.l)}–${f(o.h)}</span>`:'—';
+ return'<h3>اسمارت مانی</h3><table><tr><td>تایم</td><td>ساختار</td><td>اوردربلاک</td><td>FVG</td><td>نقدینگی بالا / پایین</td></tr>'+D.A.map((a,j)=>{if(!a)return'';const e=a.ev.at(-1);
+  return`<tr style="color:${COL[j]}"><td dir="ltr">${TF[j]}</td><td>${e?(e.d>0?'صعودی ':'نزولی ')+e.n:'—'}</td><td dir="ltr">${z(a.obs.at(-1))}</td><td dir="ltr">${z(a.fvg.at(-1))}</td><td dir="ltr">${a.bsl[0]?f(a.bsl[0].v):'—'} / ${a.ssl[0]?f(a.ssl[0].v):'—'}</td></tr>`}).join('')+'</table>';
+}
+// فقط خانه‌های تغییرکرده عوض می‌شوند تا صفحه نلرزد
+function trends(){
+ return'<h3>روند و کانال</h3><table><tr><td>تایم</td><td>روند</td><td>سقف کانال</td><td>کف کانال</td></tr>'+D.A.map((a,j)=>{if(!a)return'';const c=trend(a);return`<tr style="color:${COL[j]}"><td dir="ltr">${TF[j]}</td><td>${c.name}</td><td>${f(c.y1+c.up)}</td><td>${f(c.y1+c.dn)}</td></tr>`}).join('')+'</table>';
+}
+// الگوهای چارتی و مفاهیم پرایس اکشن
+function patterns(z){
+ const a=z.a,n=a.length,t=z.atr,c=a[n-1].c,out=[];
+ if(n<75)return out;
+ const H=z.H.filter(p=>p.i>n-80),L=z.Lo.filter(p=>p.i>n-80),mx=w=>Math.max(...w.map(k=>k.h)),mn=w=>Math.min(...w.map(k=>k.l));
+ // d: جهت الگو، lv: سطح تأیید، ln: خطوط رسم [i1,v1,i2,v2]
+ const add=(name,d,lv,ln=[])=>out.push({name,d,lv,ln,ok:lv!=null&&d!=0&&(c-lv)*d>0});
+ for(const[P,d]of[[H,-1],[L,1]]){ // d=-1 سقف‌ها، d=1 کف‌ها
+  const[x,y,w]=P.slice(-3),eq=(p,q)=>Math.abs(p.v-q.v)<t*.6,neck=(p,q)=>d<0?mn(a.slice(p.i,q.i+1)):mx(a.slice(p.i,q.i+1)),flat=(v,i)=>[[i,v,n-1,v]];
+  if(w&&(x.v-y.v)*d>t&&(w.v-y.v)*d>t&&Math.abs(x.v-w.v)<t*1.5){const v=neck(x,w);add(d<0?'سر و شانه':'سر و شانه معکوس',d,v,flat(v,x.i))}
+  else if(w&&eq(x,y)&&eq(y,w)){const v=neck(x,w);add(d<0?'سقف سه‌قلو':'کف سه‌قلو',d,v,flat(v,x.i))}
+  else if(y&&P.length>1){const[p,q]=P.slice(-2),v=neck(p,q);if(eq(p,q)&&q.i-p.i>5&&Math.abs(v-q.v)>t*2)add(d<0?'سقف دوقلو':'کف دوقلو',d,v,flat(v,p.i))}
+  const[p,q]=P.slice(-2);if(q&&Math.abs(p.v-q.v)<t*.2)add(d<0?'سقف‌های برابر (نقدینگی بالا)':'کف‌های برابر (نقدینگی پایین)',0,null);
+ }
+ // مثلث، کنج، مستطیل، کانال، مگافون
+ const h=H.slice(-3),l=L.slice(-3);
+ if(h.length>1&&l.length>1){
+  const fit=P=>{const mi=P.reduce((q,p)=>q+p.i,0)/P.length,mv=P.reduce((q,p)=>q+p.v,0)/P.length;let u=0,v=0;P.forEach(p=>{u+=(p.i-mi)*(p.v-mv);v+=(p.i-mi)**2});const m=u/v;return i=>mv+m*(i-mi)};
+  const U=fit(h),D0=fit(l),i0=Math.min(h[0].i,l[0].i),w0=U(i0)-D0(i0),w1=U(n-1)-D0(n-1);
+  const dir=f=>{const x=f(n-1)-f(i0);return Math.abs(x)<t*1.2?0:x>0?1:-1},u=dir(U),b=dir(D0),conv=w1<w0*.7,exp=w1>w0*1.4,ln=[[i0,U(i0),n-1,U(n-1)],[i0,D0(i0),n-1,D0(n-1)]];
+  if(w0>0&&w1>0){
+   if(!u&&b>0)add('مثلث صعودی',1,U(n-1),ln);
+   else if(u<0&&!b)add('مثلث نزولی',-1,D0(n-1),ln);
+   else if(u<0&&b>0)add('مثلث متقارن (جهت با شکست)',c>U(n-1)?1:c<D0(n-1)?-1:0,c>U(n-1)?U(n-1):D0(n-1),ln);
+   else if(u>0&&b>0&&conv)add('کنج افزایشی',-1,D0(n-1),ln);
+   else if(u<0&&b<0&&conv)add('کنج کاهشی',1,U(n-1),ln);
+   else if(u>0&&b<0)add('مگافون (نوسان زیاد)',0,null,ln);
+   else if(u&&u==b&&exp)add('کنج پهن‌شونده',0,null,ln);
+   else if(!u&&!b)add('مستطیل / رنج',0,null,ln);
+   else if(u&&u==b)add(u>0?'کانال صعودی':'کانال نزولی',0,null,ln);
+  }
+ }
+ // پرچم و پرچم سه‌گوش
+ const pole=a[n-13].c-a[n-28].c,cons=a.slice(-12),rg=mx(cons)-mn(cons);
+ if(Math.abs(pole)>t*5&&rg<Math.abs(pole)*.5){const d=pole>0?1:-1,narrow=mx(cons.slice(6))-mn(cons.slice(6))<(mx(cons.slice(0,6))-mn(cons.slice(0,6)))*.6;
+  const lv=d>0?mx(cons.slice(0,-1)):mn(cons.slice(0,-1));add((narrow?'پرچم سه‌گوش ':'پرچم ')+(d>0?'صعودی':'نزولی'),d,lv,[[n-12,lv,n-1,lv]])}
+ // کف/سقف گرد و فنجان و دسته: برازش سهمی
+ const curve=w=>{const N=w.length,X=w.map((_,i)=>i/(N-1)*2-1),Y=w.map(k=>k.c),S=f=>X.reduce((q,x,i)=>q+f(x,Y[i]),0),x2=S(x=>x*x),x4=S(x=>x**4),sy=S((x,y)=>y),
+  A=(N*S((x,y)=>x*x*y)-x2*sy)/(N*x4-x2*x2),B=S((x,y)=>x*y)/x2,C=(sy-A*x2)/N,m=sy/N,r2=1-S((x,y)=>(y-A*x*x-B*x-C)**2)/S((x,y)=>(y-m)**2);
+  return{A,v:-B/(2*A),r2,depth:Math.max(...Y)-Math.min(...Y)}};
+ const full=curve(a.slice(-60)),cup=curve(a.slice(-72,-12)),hand=a.slice(-12);
+ const good=q=>q.r2>.75&&Math.abs(q.v)<.4&&q.depth>t*4;
+ if(good(cup)){const d=cup.A>0?1:-1,rim=d>0?mx(a.slice(-72,-6)):mn(a.slice(-72,-6)),back=(a[n-13].c-(d>0?mn(hand):mx(hand)))*d;
+  if(back>cup.depth*.1&&back<cup.depth*.5&&Math.abs(c-rim)<cup.depth*.4)add(d>0?'فنجان و دسته':'فنجان و دسته معکوس',d,rim,[[n-72,rim,n-1,rim]])}
+ if(good(full))add(full.A>0?'کف گرد':'سقف گرد',full.A>0?1:-1,full.A>0?mx(a.slice(-60,-45)):mn(a.slice(-60,-45)));
+ // الماس
+ const g=[0,1,2,3].map(j=>a.slice(n-40+j*10,n-30+j*10)),R=g.map(w=>mx(w)-mn(w));
+ if(R[1]>R[0]*1.4&&R[2]>R[3]*1.4){const d=a[n-40].c>a[n-60].c?-1:1,lv=d<0?mn(g[3]):mx(g[3].slice(0,-1));add(d<0?'الماس سقف':'الماس کف',d,lv,[[n-40,(mx(g[0])+mn(g[0]))/2,n-22,Math.max(mx(g[1]),mx(g[2]))],[n-22,Math.max(mx(g[1]),mx(g[2])),n-1,c],[n-40,(mx(g[0])+mn(g[0]))/2,n-18,Math.min(mn(g[1]),mn(g[2]))],[n-18,Math.min(mn(g[1]),mn(g[2])),n-1,c]])}
+ // ساختار، شکست، پولبک
+ const[h1,h2]=H.slice(-2),[l1,l2]=L.slice(-2);
+ if(h2&&l2){if(h2.v>h1.v&&l2.v>l1.v)add('ساختار HH و HL',1,null);else if(h2.v<h1.v&&l2.v<l1.v)add('ساختار LH و LL',-1,null)}
+ for(const d of[1,-1])for(let j=n-1;j>n-13;j--){const w=a.slice(j-20,j),lv=d>0?mx(w):mn(w);
+  if((a[j].c-lv)*d>0&&(a[j-1].c-lv)*d<=0){if(j>=n-2)add('شکست (Breakout)',d,lv);else if((d>0?a[n-1].l-lv:lv-a[n-1].h)<t*.3&&(c-lv)*d>0)add('پولبک به سطح شکسته (Retest)',d,lv);break}}
+ return out.filter(p=>!p.name.startsWith('کانال'));
+}
+function patternTable(){
+ return'<h3>الگوهای چارتی و پرایس اکشن</h3><table><colgroup><col style="width:15%"><col></colgroup>'+D.A.map((z,j)=>!z?'':`<tr style="color:${COL[j]}"><td dir="ltr">${TF[j]}</td><td>${patterns(z).map(p=>`${p.d>0?'🟢':p.d<0?'🔴':'⚪'} ${p.name}${p.d&&p.lv!=null?(p.ok?' (تأیید شده، سطح ':' (منتظر شکست ')+f(p.lv)+')':''}`).join('<br>')||'الگویی پیدا نشد'}</td></tr>`).join('')+'</table>';
+}
+// کندل‌شناسی و پرایس اکشن
+function pat(a,i,atr){
+ const k=a[i],p=a[i-1],q=a[i-2],B=x=>Math.abs(x.c-x.o),R=x=>x.h-x.l||1e-9,up=x=>x.c>x.o,out=[];
+ const low=p.c<a[i-6].c,high=p.c>a[i-6].c,uw=k.h-Math.max(k.o,k.c),lw=Math.min(k.o,k.c)-k.l;
+ if(up(k)&&!up(p)&&k.c>=p.o&&k.o<=p.c&&B(k)>B(p))out.push(['پوشای صعودی',1]);
+ if(!up(k)&&up(p)&&k.c<=p.o&&k.o>=p.c&&B(k)>B(p))out.push(['پوشای نزولی',-1]);
+ if(lw>R(k)*.6&&low)out.push(['چکش / پین‌بار صعودی',1]);
+ if(uw>R(k)*.6&&high)out.push(['ستاره دنباله‌دار / پین‌بار نزولی',-1]);
+ if(!up(q)&&B(q)>atr*.6&&B(p)<B(q)*.4&&up(k)&&k.c>(q.o+q.c)/2)out.push(['ستاره صبحگاهی',1]);
+ if(up(q)&&B(q)>atr*.6&&B(p)<B(q)*.4&&!up(k)&&k.c<(q.o+q.c)/2)out.push(['ستاره عصرگاهی',-1]);
+ if([q,p,k].every(x=>up(x)&&B(x)>R(x)*.6)&&k.c>p.c&&p.c>q.c)out.push(['سه سرباز سفید',1]);
+ if([q,p,k].every(x=>!up(x)&&B(x)>R(x)*.6)&&k.c<p.c&&p.c<q.c)out.push(['سه کلاغ سیاه',-1]);
+ if(B(k)>R(k)*.85&&B(k)>atr)out.push(['ماروبوزو / جابه‌جایی پرقدرت (ICT)',up(k)?1:-1]);
+ if(B(k)<R(k)*.1)out.push(['دوجی (تردید)',0]);
+ if(k.h<p.h&&k.l>p.l)out.push(['اینساید بار (فشردگی)',0]);
+ return out;
+}
+function advise(z){
+ const a=z.a,n=a.length,k=a[n-1],P=pat(a,n-1,z.atr),why=P.map(q=>q[0]);let sc=P.reduce((t,q)=>t+q[1],0);
+ const e=z.ev.at(-1);if(e){sc+=e.d;why.push('ساختار '+(e.d>0?'صعودی':'نزولی')+' ('+e.n+')')}
+ const w=a.slice(-50),hi=Math.max(...w.map(x=>x.h)),lo=Math.min(...w.map(x=>x.l)),pos=(k.c-lo)/(hi-lo||1);
+ if(pos>.7){sc--;why.push('ناحیه Premium (گران)')}else if(pos<.3){sc++;why.push('ناحیه Discount (ارزان)')}
+ // شکار نقدینگی: سایه از کف/سقف ۲۰ کندل قبل رد شده ولی کلوز برگشته
+ const pr=a.slice(-21,-1),ph=Math.max(...pr.map(x=>x.h)),pl=Math.min(...pr.map(x=>x.l));
+ if(k.l<pl&&k.c>pl){sc+=2;why.push('شکار نقدینگی کف')}if(k.h>ph&&k.c<ph){sc-=2;why.push('شکار نقدینگی سقف')}
+ const g=z.fvg.find(g=>k.c>=g.l&&k.c<=g.h);if(g){sc+=g.d;why.push('قیمت داخل FVG '+(g.d>0?'صعودی':'نزولی'))}
+ let t=0,win=0;for(let i=30;i<n-5;i++)for(const[,d]of pat(a,i,z.atr))if(d){t++;if((a[i+5].c-a[i].c)*d>0)win++}
+ for(const p of patterns(z))if(p.ok){sc+=p.d;why.push(p.name)}
+ const d=sc>=2?1:sc<=-2?-1:0,l3=a.slice(-3),H=Math.max(...l3.map(x=>x.h)),L=Math.min(...l3.map(x=>x.l));
+ if(d&&(D.price-(d>0?L:H))*d<0)return{d:0,why,tip:'سناریوی قبلی باطل شده؛ منتظر بسته‌شدن کندل جدید',t,win};
+ const tg=(d>0?z.res.concat(z.bsl):z.sup.concat(z.ssl)).filter(q=>(q.v-(d>0?k.h:k.l))*d>=Math.abs((d>0?k.h-L:H-k.l))).sort((x,y)=>(x.v-y.v)*d)[0];
+ const tip=d?`تأیید: بسته‌شدن ${d>0?'بالای '+f(k.h):'زیر '+f(k.l)}؛ ابطال: ${d>0?'زیر '+f(L):'بالای '+f(H)}${tg?'؛ هدف: '+f(tg.v):''}`:`صبر تا بسته‌شدن بالای ${f(H)} یا زیر ${f(L)}`;
+ return{d,why,tip,t,win};
+}
+function advice(){
+ return'<h3>کندل‌شناسی، پرایس اکشن و ICT</h3><table><colgroup><col style="width:15%"><col></colgroup>'+D.A.map((z,j)=>{if(!z)return'';const q=advise(z);
+  return`<tr style="color:${COL[j]}"><td dir="ltr">${TF[j]}</td><td><b>${q.d>0?'احتمال صعود ▲':q.d<0?'احتمال نزول ▼':'نامشخص؛ صبر'}</b><br>${q.why.join('، ')||'الگوی مشخصی نیست'}<br>${q.tip}<br>${q.t?`سابقه الگوهای کندلی: ${Math.round(q.win/q.t*100)}٪ درست از ${q.t} مورد (۵ کندل بعد)`:''}</td></tr>`}).join('')+'</table>';
+}
+// ADX (وایلدر) برای تشخیص روند از رنج
+function adx(a){
+ const out=[0];let tr=0,p=0,m=0,x=0;
+ for(let i=1;i<a.length;i++){const k=a[i],q=a[i-1],u=k.h-q.h,d=q.l-k.l,f=i<=14?0:1/14;
+  tr+=Math.max(k.h-k.l,Math.abs(k.h-q.c),Math.abs(k.l-q.c))-tr*f;p+=(u>d&&u>0?u:0)-p*f;m+=(d>u&&d>0?d:0)-m*f;
+  const dx=100*Math.abs(p-m)/(p+m||1);x=i<=28?dx:(x*13+dx)/14;out.push(x)}
+ return out;
+}
+// پیش‌بینی در کندل i فقط با داده تا همان لحظه
+function forecast(z,i,X){
+ const c=z.a[i].c,[e7,e25,e99]=z.E.map(e=>e[i]),b=z.B[i];
+ if(X[i]<22){const pb=(c-b.l)/(b.u-b.l||1);return pb<.2?1:pb>.8?-1:0}
+ let sc=(e7>e25&&e25>e99?2:e7<e25&&e25<e99?-2:0)+(c>e99?1:-1)+(z.S[i].up?1:-1)+(c>b.m?1:-1);
+ for(let j=z.ev.length-1;j>=0;j--)if(z.ev[j].i<=i){sc+=2*z.ev[j].d;break}
+ return sc>=4?1:sc<=-4?-1:0;
+}
+// دقت: جهت ۵ کندل بعد، نمونه‌های بدون هم‌پوشانی
+function judge(z){
+ const X=adx(z.a),n=z.n;let t=0,w=0,all=0,rose=0;
+ for(let i=100;i+5<n;i+=5){const up=z.a[i+5].c>z.a[i].c,d=forecast(z,i,X);all++;if(up)rose++;if(d){t++;if((d>0)==up)w++}}
+ return{d:forecast(z,n-1,X),x:X[n-1],t,w,base:all?Math.round(Math.max(rose,all-rose)/all*100):0};
+}
+const dirName=d=>d>0?'<b style="color:#22a55e">صعودی ▲</b>':d<0?'<b style="color:#ef4444">نزولی ▼</b>':'<b>نامشخص ◆</b>';
+function summary(){
+ const J=D.A.map(z=>{if(!z)return z;const q=judge(z);q.ok=q.t>=30&&q.w/q.t*100>=q.base+5;q.raw=q.d;if(!q.ok)q.d=0;return q}),[m5,m15,,h1,h4,dy,wk,mo]=J;
+ const main=h4.d&&h1.d&&h4.d!=h1.d?0:h4.d||h1.d,strong=h4.d&&h4.d==h1.d;
+ let note=h4.d*h1.d<0?'۴ ساعته و ۱ ساعته مخالف هم‌اند؛ جهت روشنی نیست.':!main?'تایم‌های اصلی جهت قابل اعتمادی ندارند.':strong?'۴ و ۱ ساعته هم‌جهت‌اند.':'فقط یکی از تایم‌های اصلی جهت دارد (تأیید ضعیف).';
+ if(main)note+=m15.d==main?(m5.d==-main?' ۱۵ دقیقه هم‌جهت است ولی ۵ دقیقه در حال اصلاح است.':' ۱۵ دقیقه هم تأیید می‌کند.'):m15.d==-main?' ۱۵ دقیقه خلاف جهت است (احتمال اصلاح کوتاه‌مدت).':' ۱۵ دقیقه هنوز تأیید نکرده است.';
+ note+=`<br>بلندمدت: روزانه ${dy?dirName(dy.d):'—'}، هفتگی ${wk?dirName(wk.d):'—'}، ماهانه ${mo?dirName(mo.d):'—'}`;
+ return`<h3>جهت کلی بازار: ${dirName(main)}</h3><h3 style="font-size:14px">${note}</h3><table><tr><td>تایم</td><td>جهت</td><td>وضعیت (ADX)</td><td>دقت گذشته</td></tr>`+J.map((q,j)=>!q?'':`<tr style="color:${COL[j]}"><td dir="ltr">${TF[j]}</td><td>${dirName(q.raw)}${q.ok?'':'<br><small>نامعتبر</small>'}</td><td>${q.x>=22?'رونددار':'رنج'} (${Math.round(q.x)})</td><td>${q.t?`${Math.round(q.w/q.t*100)}٪ از ${q.t}${q.t<30?' (نمونه کم)':''}<br>پایه ${q.base}٪`:'—'}</td></tr>`).join('')+'</table>';
+}
+// سیشن‌ها: ساعت محلی هر بازار (تغییر ساعت تابستانی خودکار)
+const SES=[['توکیو','Asia/Tokyo',540,1080,'#7c3aed'],['لندن','Europe/London',480,1020,'#0284c7'],['نیویورک','America/New_York',480,1020,'#ea580c']];
+function tzMin(tz,d){const p=new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d),g=t=>+p.find(q=>q.type==t).value;return g('hour')*60+g('minute')}
+function isOpen([,tz,o,c],d){const w=new Intl.DateTimeFormat('en-GB',{timeZone:tz,weekday:'short'}).format(d),m=tzMin(tz,d);return w!='Sat'&&w!='Sun'&&m>=o&&m<c}
+function sessions(){
+ const el=$('ses');if(!SHOW.SESS){el.innerHTML='';return}
+ const now=new Date(NOW()),um=now.getUTCHours()*60+now.getUTCMinutes(),me=now.getHours()*60+now.getMinutes(),hm=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+ let rows='',on=[],next=1e9,what='';
+ for(const x of SES){
+  const[n,tz,o,c,col]=x,off=(tzMin(tz,now)-um+1440)%1440,a=(o-off-now.getTimezoneOffset()+2880)%1440,len=c-o,act=isOpen(x,now);
+  const bar=(l,w)=>`<i style="left:${l/14.4}%;width:${w/14.4}%;background:${col}"><bdi>${n}</bdi> <bdi dir="ltr">${hm(a)}-${hm(a+len)}</bdi></i>`;
+  rows+=`<div class="tl">${bar(a,Math.min(len,1440-a))}${a+len>1440?bar(0,a+len-1440):''}<b style="left:${me/14.4}%"></b></div>`;
+  if(act)on.push(n);
+  // اولین تغییر وضعیت (گام ۱۵ دقیقه، تا ۴ روز جلو)
+  for(let t=Math.floor(+now/9e5+1)*9e5;t<+now+3456e5;t+=9e5)if(isOpen(x,new Date(t))!=act){const left=Math.ceil((t-now)/6e4);if(left<next){next=left;what=(act?'پایان ':'شروع ')+n}break}
+ }
+ const we=[0,6].includes(now.getUTCDay()),left=next>=1440?Math.floor(next/1440)+' روز و '+hm(next%1440):hm(next);
+ const html=`<div>سیشن فعال: <b>${on.join(' + ')||'هیچ‌کدام'}</b> | ${what} تا ${left} دیگر${we?' | آخر هفته: بازارهای سنتی تعطیل‌اند':''}</div>${rows}`;
+ if(el.innerHTML!=html)el.innerHTML=html;
+}
+// سقف و کف آخرین سیشن آسیا، لندن و نیویورک
+function ranges(){
+ if(MS[TF.indexOf(Q.tf)]>36e5)return[];
+ const now=new Date(NOW()),um=now.getUTCHours()*60+now.getUTCMinutes();
+ return SES.map(([n,tz,o,c,col],i)=>{
+  const off=(tzMin(tz,now)-um+1440)%1440;
+  const inS=D.base.filter(k=>{const d=new Date(k.t+off*6e4),m=d.getUTCHours()*60+d.getUTCMinutes(),w=d.getUTCDay();return w&&w<6&&m>=o&&m<c});
+  if(!inS.length)return null;
+  const day=Math.floor(inS.at(-1).t/864e5),g=inS.filter(k=>Math.floor(k.t/864e5)==day);
+  return{n:['Asia','London','NY'][i],col:['#a855f7','#38bdf8','#fb923c'][i],t:g[0].t,h:Math.max(...g.map(k=>k.h)),l:Math.min(...g.map(k=>k.l))};
+ }).filter(Boolean);
+}
+// ===== بازپخش بازار (بک‌تست دستی) =====
+let RP=null,MARK=0,VIEW={s:0,end:0};
+function markBar(){
+ const el=$('mark'),k=D&&D.base.find(k=>k.t==MARK);
+ el.innerHTML=(k?`<button id="mGo">🔍 تحلیل تا این کندل (${new Date(k.t).toLocaleString('en-GB')})</button>`:'')+(RP?'<button id="m1">۱ کندل بعد ⏭</button><button id="mLive">بازگشت به زنده</button>':'');
+ if(k)$('mGo').onclick=()=>{const bm=MS[TF.indexOf(Q.tf)];
+  if(!RP&&k.t+bm>Date.now()){$('msg').textContent='این کندل هنوز بسته نشده؛ کندل قبلی را انتخاب کن.';return}
+  stopPlay();startReplay(k.t+1,Math.min(Date.now(),k.t+101*bm),true)};
+ if(RP){$('m1').onclick=()=>{MARK=0;rpStep(1);markBar()};$('mLive').onclick=exitReplay}
+}
+function tap(p){
+ const i=Math.floor(p.x/step)+VIEW.s;if(!D||i<0||i>=Math.min(VIEW.end,D.base.length))return;
+ MARK=D.base[i].t;draw();markBar();
+}
+const NOW=()=>RP?RP.T:Date.now();
+const closeAt=(k,j)=>{if(TF[j]=='1M'){const d=new Date(k.t);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1)}return k.t+MS[j]};
+async function history(q,j,from,to){
+ let all=[],end=to;
+ for(let p=0;p<6;p++){const a=await klines(q.ex,q.s,TF[j],end);const add=a.filter(k=>!all.length||k.t<all[0].t);if(!add.length)break;all=add.concat(all);
+  if(all[0].t<=from-300*MS[j])break;end=all[0].t-1}
+ return all;
+}
+// داده تا لحظه T؛ هیچ کندلی از آینده وارد تحلیل نمی‌شود
+function snapshot(){
+ const{q,T,H,bi}=RP,past=H[bi].filter(k=>closeAt(k,bi)<=T),price=past.at(-1).c;
+ const all=H.map((h,j)=>{if(!h)return null;const a=h.filter(k=>closeAt(k,j)<=T).slice(-500);if(a.length<30)return null;
+  let live=null;if(j>bi){const t=bk(T,MS[j]),w=past.filter(k=>k.t>=t);if(w.length)live={t,o:w[0].o,h:Math.max(...w.map(k=>k.h)),l:Math.min(...w.map(k=>k.l)),c:price}}
+  return{a,live,price}});
+ D=build(q,all);
+}
+function truth(i){const b=RP.H[RP.bi],d=b[i+5].c-b[i].c;return d>RP.atr*.5?1:d<-RP.atr*.5?-1:0}
+const word=d=>d>0?'صعودی':d<0?'نزولی':'رنج';
+function scores(){try{return JSON.parse(localStorage.getItem('hbScore'))||{n:0,me:0,app:0}}catch(e){return{n:0,me:0,app:0}}}
+function show(){
+ snapshot();RP.atr=D.A[RP.bi].atr;title=`بازپخش ${Q.s} ${Q.tf}  ${new Date(RP.T).toLocaleString('en-GB')}`;draw();table();report();
+}
+function report(){
+ const b=RP.H[RP.bi],w=b.filter(k=>k.t>=RP.from&&closeAt(k,RP.bi)<=RP.T),p=D.price,sc=scores();
+ let up=0,dn=0;D.base.forEach((k,i)=>{const z=D.B[RP.bi][i];if(k.t>=RP.from&&z){if(k.c>z[0])up++;if(k.c<z[2])dn++}});
+ let h=`<p>زمان بازپخش: <b dir="ltr">${new Date(RP.T).toLocaleString('en-GB')}</b><br>`;
+ if(w.length){const o=w[0].o,pc=v=>((v/o-1)*100).toFixed(2)+'%';
+  h+=`از شروع بازه (${w.length} کندل): تغییر <bdi dir="ltr">${pc(p)}</bdi>، بیشترین رشد <bdi dir="ltr">${pc(Math.max(...w.map(k=>k.h)))}</bdi>، بیشترین ریزش <bdi dir="ltr">${pc(Math.min(...w.map(k=>k.l)))}</bdi><br>کلوز بالای باند: ${up}، زیر باند: ${dn}<br>`;
+  const broke=RP.res.filter(v=>w.some(k=>k.c>v)).map(f),fell=RP.sup.filter(v=>w.some(k=>k.c<v)).map(f);
+  h+=`مقاومت‌های شکسته: ${broke.join('، ')||'—'}<br>حمایت‌های شکسته: ${fell.join('، ')||'—'}<br>`}
+ if(RP.last)h+=`<b>${RP.last}</b><br>`;
+ h+=sc.n?`مجموع تمرین‌ها: ${sc.n} | تو ${Math.round(sc.me/sc.n*100)}٪ | برنامه ${Math.round(sc.app/sc.n*100)}٪`:'هنوز نتیجه‌ای ثبت نشده است.';
+ $('rpOut').innerHTML=h+'</p>';
+}
+function rpStep(n){
+ if(!RP)return;const b=RP.H[RP.bi];let i=b.findIndex(k=>closeAt(k,RP.bi)>RP.T);
+ if(i<0||closeAt(b[i],RP.bi)>RP.end){stopPlay();$('rpMsg').textContent='به پایان بازه رسیدی.';return}
+ let j=i;while(j<i+n-1&&b[j+1]&&closeAt(b[j+1],RP.bi)<=RP.end)j++;
+ RP.T=closeAt(b[j],RP.bi);const v=RP.vote;
+ if(v&&j>=v.i+5){const t=truth(v.i),sc=scores();sc.n++;if(v.me==t)sc.me++;if(v.app==t)sc.app++;try{localStorage.setItem('hbScore',JSON.stringify(sc))}catch(e){}
+  RP.last=`نتیجه ۵ کندل: ${word(t)} | تو: ${word(v.me)} ${v.me==t?'✅':'❌'} | برنامه: ${word(v.app)} ${v.app==t?'✅':'❌'}`;RP.vote=null}
+ hide();show();
+}
+function hide(){const h=RP&&$('rpHide').checked&&!RP.vote&&!RP.last;$('top').style.display=$('out').style.display=h?'none':''}
+function vote(me){
+ if(!RP||RP.vote)return;const b=RP.H[RP.bi],i=b.findIndex(k=>closeAt(k,RP.bi)>RP.T)-1;
+ if(!b[i+5]||closeAt(b[i+5],RP.bi)>RP.end){$('rpMsg').textContent='برای سنجش، دست‌کم ۵ کندل تا پایان بازه لازم است.';return}
+ const app=judge(D.A[RP.bi]).raw??judge(D.A[RP.bi]).d;RP.vote={i,me,app};RP.last='';hide();
+ $('rpMsg').textContent=`ثبت شد: تو ${word(me)}، برنامه ${word(app)}. حالا ۵ کندل جلو برو.`;
+}
+let playing=0;
+function stopPlay(){clearInterval(playing);playing=0;$('rpPlay').textContent='پخش خودکار'}
+async function startReplay(from,to,marked){
+ const m=marked?$('msg'):$('rpMsg');
+ if(!(from<to)){m.textContent='تاریخ شروع و پایان را درست انتخاب کن.';return}
+ const q={tf:$('tf').value,ex:$('ex').value,s:$('sym').value.toUpperCase().replace(/[^A-Z0-9]/g,'')},bi=TF.indexOf(q.tf);
+ if((to-from)/MS[bi]>1000){m.textContent='بازه برای این تایم کندل طولانی است؛ حداکثر ۱۰۰۰ کندل. بازه را کوتاه‌تر یا کندل را بزرگ‌تر کن.';return}
+ m.textContent='در حال دریافت داده گذشته…';
+ try{const H=await Promise.all(TF.map((t,j)=>history(q,j,from,to).catch(e=>{if(j>4&&j!=bi)return null;throw e})));
+  const at=k=>marked?k.t<from:closeAt(k,bi)<=from;
+  if(H[bi].filter(at).length<100)throw Error('داده کافی قبل از تاریخ شروع در دسترس نیست');
+  RP={q,H,bi,from,end:to,T:from,vote:null,last:''};Q=q;D=null;off=0;LOCK={};
+  RP.T=closeAt(H[bi].filter(at).at(-1),bi);MARK=0;snapshot();
+  RP.res=D.A[bi].res.map(c=>c.v);RP.sup=D.A[bi].sup.map(c=>c.v);show();hide();markBar();$('msg').textContent='⏪ تحلیل تا '+new Date(RP.T).toLocaleString('en-GB')+' (کندل‌های بعد پنهان‌اند)';if(!marked)m.textContent='آماده است. اول نظرت را ثبت کن، بعد جلو برو.';$('c').scrollIntoView();
+ }catch(e){RP=null;m.textContent='خطا: '+e.message;refresh()}
+}
+function exitReplay(){if(!RP)return;stopPlay();RP=null;MARK=0;$('mark').innerHTML='';$('rpOut').innerHTML='';$('rpMsg').textContent='';hide();$('go').onclick()}
+// ناحیه تصمیم: ساپلای/دیمند تازه و فیبوناچی ۰٫۶۱۸ تا ۰٫۷۸۶ تایم کندل؛ یک ناحیه بالا و یکی پایین
+function zones(z,price){
+ const a=z.a,n=a.length,t=z.atr,sd={1:null,'-1':null};
+ for(let i=n-4;i>=Math.max(1,n-200);i--){const b=a[i];if(Math.abs(b.c-b.o)>t*.5)continue;
+  for(const d of[1,-1]){if((a[i+2].c-b.c)*d<t*1.5||(a[i+1].c-a[i+1].o)*d<=0)continue;
+   const l=d>0?b.l:Math.min(b.o,b.c),h=d>0?Math.max(b.o,b.c):b.h;
+   if(a.slice(i+3).some(k=>d>0?k.l<=h:k.h>=l)||(d>0?l>=price:h<=price))continue;
+   const q=sd[d];if(!q||(d>0?h>q.h:l<q.l))sd[d]={l,h,t:b.t,n:d>0?'Demand':'Supply'}}}
+ const w=a.slice(-100),hi=Math.max(...w.map(k=>k.h)),lo=Math.min(...w.map(k=>k.l)),ih=w.findIndex(k=>k.h==hi),il=w.findIndex(k=>k.l==lo),R=hi-lo,fd=il<ih?1:-1;
+ const fib={l:fd>0?hi-R*.786:lo+R*.618,h:fd>0?hi-R*.618:lo+R*.786,t:w[Math.max(ih,il)].t,n:'Fib .618-.786'};
+ return[1,-1].map(d=>{const q=sd[d],f=fd==d&&(d>0?fib.l<price:fib.h>price)?fib:null;
+  if(q&&f&&Math.max(q.l,f.l)<Math.min(q.h,f.h))return{d,l:Math.max(q.l,f.l),h:Math.min(q.h,f.h),t:q.t,n:q.n+' + Fib',strong:1};
+  const x=q||f;return x&&{...x,d}}).filter(Boolean);
+}
+function patch(el,html){
+ const t=document.createElement('div');t.innerHTML=html;
+ const a=el.querySelectorAll('tr,td,h3'),b=t.querySelectorAll('tr,td,h3');
+ if(!a.length||a.length!=b.length){el.innerHTML=html;return}
+ a.forEach((e,i)=>{if(e.tagName=='TR')e.style.cssText=b[i].style.cssText;else if(e.innerHTML!=b[i].innerHTML)e.innerHTML=b[i].innerHTML});
+}
+function table(){
+ const k=D.base.at(-1),up=D.price>=k.o;
+ $('price').innerHTML=`قیمت فعلی ${Q.s}: <b dir="ltr" style="color:${up?'#4ade80':'#f87171'}">${f(D.price)} ${up?'▲':'▼'}</b>`;
+ const now=NOW(),p=D.price;
+ patch($('top'),summary());
+ patch($('out'),trends()+signals()+advice()+smc()+patternTable()+'<table><tr><td>تایم</td><td>بالا</td><td>میانی</td><td>پایین</td><td>وضعیت</td><td>بسته شدن</td></tr>'+D.B.map((b,j)=>{const z=b.at(-1);if(!z)return'';
+  const sec=Math.floor((bk(bk(now,MS[j])+MS[j]*1.2,MS[j])-now)/1000),h=Math.floor(sec/3600),m=Math.floor(sec/60)%60;
+  return`<tr style="color:${COL[j]}"><td dir="ltr">${TF[j]}</td>${z.map(a=>`<td>${f(a)}</td>`).join('')}<td>${p>z[0]?'بالای باند':p<z[2]?'زیر باند':p>z[1]?'نیمه بالا':'نیمه پایین'}</td><td dir="ltr">${h>48?Math.floor(h/24)+'d '+h%24+':':h?h+':':''}${String(m).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}</td></tr>`}).join('')+'</table><table><tr><td>تایم</td><td>EMA7</td><td>قیمت نسبت به EMA7</td><td>SAR</td><td>جهت SAR</td></tr>'+D.X.map((e,j)=>{const q=e.at(-1);return q?`<tr style="color:${COL[j]}"><td dir="ltr">${TF[j]}</td><td>${f(q.e)}</td><td>${p>q.e?'بالا':'پایین'}</td><td>${f(q.sar)}</td><td>${q.u?'▲ صعودی':'▼ نزولی'}</td></tr>`:''}).join('')+'</table>');
+}
+async function refresh(){
+ if(RP||!Q||busy)return;busy=true;const q=Q;
+ try{const d=await load(q);if(q==Q&&!RP){D=d;draw();table();$('msg').textContent=''}}
+ catch(e){if(!RP)$('msg').textContent='خطا در دریافت داده: '+e.message+(D?' (نمودار ممکن است قدیمی باشد)':'')}
+ busy=false;if(q!=Q)refresh();
+}
+TF.forEach((t,j)=>{const l=document.createElement('label');l.style.color=COL[j];l.innerHTML=`<input type="checkbox" ${ON[j]?'checked':''}> ${t}`;l.firstChild.onchange=e=>{ON[j]=e.target.checked?1:0;draw()};$('boxes').appendChild(l)});
+Object.keys(SHOW).forEach(k=>{const l=document.createElement('label');l.innerHTML=`<input type="checkbox" checked> ${k}`;l.firstChild.onchange=e=>{SHOW[k]=e.target.checked?1:0;draw()};$('boxes').appendChild(l)});
+$('rpGo').onclick=()=>startReplay(+new Date($('rpFrom').value),Math.min(+new Date($('rpTo').value),Date.now()));
+$('rpAll').onclick=()=>{if(!RP){$('rpMsg').textContent='اول «شروع بازپخش» را بزن.';return}stopPlay();RP.vote=null;RP.last='';
+ RP.T=closeAt(RP.H[RP.bi].filter(k=>closeAt(k,RP.bi)<=RP.end).at(-1),RP.bi);off=0;
+ N=Math.min(300,Math.max(60,RP.H[RP.bi].filter(k=>k.t>=RP.from&&k.t<RP.end).length+20));show();$('top').style.display=$('out').style.display='';$('c').scrollIntoView()};$('rpExit').onclick=exitReplay;$('rpHide').onchange=hide;
+$('vUp').onclick=()=>vote(1);$('vDn').onclick=()=>vote(-1);$('vRg').onclick=()=>vote(0);
+$('rp1').onclick=()=>rpStep(1);$('rp5').onclick=()=>rpStep(5);
+$('rpPlay').onclick=()=>{if(!RP)return;if(playing)return stopPlay();playing=setInterval(()=>rpStep(1),1500);$('rpPlay').textContent='توقف'};
+$('theme').onclick=()=>setTheme(theme=='dark'?'light':'dark');
+try{if(localStorage.getItem('hbTheme')=='light')setTheme('light')}catch(e){}
+$('go').onclick=()=>{MARK=0;$('mark').innerHTML='';if(RP){stopPlay();RP=null;$('rpOut').innerHTML='';$('rpMsg').textContent='';hide()}Q={tf:$('tf').value,ex:$('ex').value,s:$('sym').value.toUpperCase().replace(/[^A-Z0-9]/g,'')};D=null;off=0;$('top').innerHTML='';$('out').innerHTML='';$('price').textContent='';$('c').width=$('c').width;$('msg').textContent='در حال دریافت…';return refresh()};
+$('tf').onchange=()=>$('go').onclick();
+setInterval(()=>{if(!RP&&!document.hidden&&!PAUSE&&!P.size)refresh()},5000);
+const cv=$('c'),P=new Map();
+const px=e=>e.clientX*cv.width/cv.getBoundingClientRect().width;
+let timer,start,last;
+const pt=e=>{const b=cv.getBoundingClientRect(),k=cv.width/b.width;return{x:(e.clientX-b.left)*k,y:(e.clientY-b.top)*k}};
+// لمس: نگه داشتن = خط‌کش قیمت، کشیدن = حرکت، دو انگشت = زوم
+const down=(id,e)=>{P.set(id,px(e));start=last=pt(e);clearTimeout(timer);HOLD=null;if(P.size==1)timer=setTimeout(()=>{HOLD=last;draw()},350)};
+const move=(id,e)=>{if(!P.has(id))return;const q=px(e),p=P.get(id);last=pt(e);
+ if(HOLD){HOLD=last;draw();return}
+ if(Math.hypot(last.x-start.x,last.y-start.y)>25)clearTimeout(timer);
+ if(P.size==2){const o=[...P].find(z=>z[0]!=id)[1];if(Math.abs(q-o)>30)N=Math.max(30,Math.min(300,N*Math.abs(p-o)/Math.abs(q-o)))}else off+=(q-p)/step;
+ P.set(id,q);draw()};
+const up=id=>{if(!P.has(id))return;clearTimeout(timer);const short=!HOLD&&P.size==1&&Math.hypot(last.x-start.x,last.y-start.y)<15;P.delete(id);if(HOLD){HOLD=null;draw()}else if(short)tap(last)};
+const each=(e,fn)=>{for(const t of e.changedTouches)fn(t.identifier,t)};
+cv.addEventListener('touchstart',e=>each(e,down),{passive:true});
+cv.addEventListener('touchmove',e=>{if(HOLD||P.size==2)e.preventDefault();each(e,move)},{passive:false});
+for(const n of['touchend','touchcancel'])cv.addEventListener(n,e=>{if(HOLD)e.preventDefault?.();each(e,up)});
+cv.onmousedown=e=>down('m',e);addEventListener('mousemove',e=>move('m',e));addEventListener('mouseup',()=>up('m'));
+cv.oncontextmenu=e=>e.preventDefault();
+$('pause').onclick=()=>{PAUSE=!PAUSE;$('pause').textContent=PAUSE?'ادامه به‌روزرسانی':'توقف به‌روزرسانی'};
+$('zi').onclick=()=>{N*=.75;draw()};$('zo').onclick=()=>{N*=1.33;draw()};$('now').onclick=()=>{off=0;draw()};
+$('save').onclick=()=>$('c').toBlob(async b=>{const file=new File([b],'hadi-boll.png',{type:'image/png'});
+ if(navigator.canShare?.({files:[file]}))return navigator.share({files:[file]}).catch(()=>{});
+ const l=document.createElement('a');l.href=URL.createObjectURL(b);l.download=file.name;l.click()});
+$('go').click?.();
+</script></body></html>
