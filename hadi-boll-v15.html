@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes"><title>Hadi BOLL v16</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><title>Hadi BOLL v17</title>
 <style>
 body{margin:0;background:#080b11;color:#e8edf5;font:15px/1.8 Tahoma,sans-serif;padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom)}
 .r{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;align-items:center}
@@ -25,7 +25,7 @@ summary{font-weight:bold;cursor:pointer}
 table{width:100%;table-layout:fixed;overflow-wrap:anywhere;border-collapse:collapse;font-size:12px}td{border-bottom:1px solid #2a3a57;padding:3px}
 </style></head><body>
 <div class="r"><select id="ex"><option value="bybit" selected>Bybit</option><option value="binance">Binance</option><option value="xt">XT</option></select>
-<input id="sym" value="BTCUSDT" dir="ltr" autocapitalize="characters"><select id="tf"><option value="5m">کندل ۵ دقیقه</option><option value="15m" selected>کندل ۱۵ دقیقه</option><option value="30m">کندل ۳۰ دقیقه</option><option value="1h">کندل ۱ ساعته</option><option value="4h">کندل ۴ ساعته</option><option value="1d">کندل روزانه</option><option value="1w">کندل هفتگی</option><option value="1M">کندل ماهانه</option></select><button id="theme">روشن / تیره</button><button id="go">نمایش</button></div>
+<input id="sym" value="BTCUSDT" dir="ltr" autocapitalize="characters"><select id="tf"><option value="5m" selected>کندل ۵ دقیقه</option><option value="15m">کندل ۱۵ دقیقه</option><option value="30m">کندل ۳۰ دقیقه</option><option value="1h">کندل ۱ ساعته</option><option value="4h">کندل ۴ ساعته</option><option value="1d">کندل روزانه</option><option value="1w">کندل هفتگی</option><option value="1M">کندل ماهانه</option></select><button id="theme">روشن / تیره</button><button id="go">نمایش</button></div>
 <div class="r" id="boxes" dir="ltr"></div>
 <div id="msg"></div>
 <canvas id="c"></canvas>
@@ -162,7 +162,7 @@ function extra(base,h,ms,bm){
   if(u?ll<sar:hh>sar){sar=u?Math.max(q.ep,hh):Math.min(q.ep,ll);u=!u}
   return{e:k.c*.25+q.e*.75,sar,u}});
 }
-const SHOW={BOLL:1,EMA7:1,SAR:1,'S/R':1,SMC:1,TREND:1,PAT:1,SESS:1,ZONE:1,VOL:1,VWAP:1,RSI:1};
+const SHOW={BOLL:1,EMA7:1,SAR:1,'S/R':1,SMC:1,TREND:1,PAT:1,SESS:1,ZONE:1,VOL:0,CVOL:1,VWAP:1,RSI:1};
 // روند و کانال: رگرسیون ۵۰ کندل بسته آخر
 function trend(a){
  const w=a.a.slice(-50),n=w.length,mx=(n-1)/2,my=w.reduce((q,k)=>q+k.c,0)/n;
@@ -201,7 +201,7 @@ function draw(){
  const line=(a,b,c,d,col,w=2,dash=[])=>{x.beginPath();x.setLineDash(dash);x.strokeStyle=col;x.lineWidth=w;x.moveTo(a,b);x.lineTo(c,d);x.stroke();x.setLineDash([])};
  const text=(t,a,b,c,z=20)=>{x.fillStyle=c;x.font=z+'px Tahoma';x.fillText(t,a,b)};
  x.fillStyle=T.bg;x.fillRect(0,0,W,H);
- for(let i=s;i<end;i++){const k=D.base[i],c=k.c>=k.o?'#26a69a':'#ef5350';line(X(i),Y(k.h),X(i),Y(k.l),c);x.fillStyle=c;x.fillRect(X(i)-step*.35,Y(Math.max(k.o,k.c)),step*.7,Math.max(1,Math.abs(Y(k.o)-Y(k.c))))}
+ for(let i=s;i<end;i++){const k=D.base[i],c=k.c>=k.o?'#26a69a':'#ef5350';line(X(i),Y(k.h),X(i),Y(k.l),c);x.fillStyle=c;{let w=.7;if(SHOW.CVOL&&k.v){const q=D.base.slice(Math.max(0,i-20),i),av=q.reduce((t,z)=>t+(z.v||0),0)/(q.length||1);if(av)w=Math.min(.96,Math.max(.14,.55*Math.sqrt(k.v/av)))}x.fillRect(X(i)-step*w/2,Y(Math.max(k.o,k.c)),step*w,Math.max(1,Math.abs(Y(k.o)-Y(k.c))))}}
  const lab=[{v:D.price,t:'Price',c:T.fg}];
  // نواحی حمایت (سبز) و مقاومت (قرمز) هر تایم‌فریم
  if(SHOW['S/R'])D.A.forEach((a,j)=>{if(!ON[j]||!a)return;for(const[z,n,rgb,col]of[[a.res[0],'R','239,68,68','#f87171'],[a.sup[0],'S','34,197,94','#4ade80']]){if(!z||z.v>hi||z.v<lo)continue;
@@ -255,7 +255,7 @@ function draw(){
   const bw=470,px0=hx<pw/2?pw-bw-8:8;x.fillStyle=T.box;x.fillRect(px0,52,bw,rows.length*30+14);
   rows.forEach(([n,v,c],m)=>{text(n,px0+10,80+m*30,c||T.fg,21);if(v){x.textAlign='right';text(v,px0+bw-10,80+m*30,c||T.fg,21);x.textAlign='left'}})}
  VIEW={s,end};if(MARK){const i=D.base.findIndex(k=>k.t==MARK);if(i>=s&&i<end){line(X(i),45,X(i),H,'#e0b354',3,[8,5]);text('◀ کندل انتخابی',X(i)+6,H-12,'#e0b354',20)}}
- x.fillStyle=T.bg;x.fillRect(0,0,pw,44);text(`Hadi BOLL v16  ${Q.s}  ${Q.ex}  ${Q.tf}  ${new Date().toLocaleString('en-GB')}`,10,32,'#e0b354',24);
+ x.fillStyle=T.bg;x.fillRect(0,0,pw,44);text(`Hadi BOLL v17  ${Q.s}  ${Q.ex}  ${Q.tf}  ${new Date().toLocaleString('en-GB')}`,10,32,'#e0b354',24);
 }
 function mainDir(){
  const v=j=>{const z=D.A[j];if(!z)return 0;const q=judge(z);return q.t>=30&&q.w/q.t*100>=q.base+5?q.d:0},h1=v(3),h4=v(4);
@@ -583,7 +583,7 @@ async function refresh(){
  busy=false;if(q!=Q)refresh();
 }
 TF.forEach((t,j)=>{const l=document.createElement('label');l.style.color=COL[j];l.innerHTML=`<input type="checkbox" ${ON[j]?'checked':''}> ${t}`;l.firstChild.onchange=e=>{ON[j]=e.target.checked?1:0;draw()};$('boxes').appendChild(l)});
-Object.keys(SHOW).forEach(k=>{const l=document.createElement('label');l.innerHTML=`<input type="checkbox" checked> ${k}`;l.firstChild.onchange=e=>{SHOW[k]=e.target.checked?1:0;draw()};$('boxes').appendChild(l)});
+Object.keys(SHOW).forEach(k=>{const l=document.createElement('label');l.innerHTML=`<input type="checkbox" ${SHOW[k]?'checked':''}> ${k}`;l.firstChild.onchange=e=>{SHOW[k]=e.target.checked?1:0;draw()};$('boxes').appendChild(l)});
 $('rpGo').onclick=()=>startReplay(+new Date($('rpFrom').value),Math.min(+new Date($('rpTo').value),Date.now()));
 $('rpAll').onclick=()=>{if(!RP){$('rpMsg').textContent='اول «شروع بازپخش» را بزن.';return}stopPlay();RP.vote=null;RP.last='';
  RP.T=closeAt(RP.H[RP.bi].filter(k=>closeAt(k,RP.bi)<=RP.end).at(-1),RP.bi);off=0;
