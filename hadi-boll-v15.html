@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes"><title>Hadi BOLL v15</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><title>Hadi BOLL v16</title>
 <style>
 body{margin:0;background:#080b11;color:#e8edf5;font:15px/1.8 Tahoma,sans-serif;padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom)}
 .r{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;align-items:center}
@@ -32,9 +32,10 @@ table{width:100%;table-layout:fixed;overflow-wrap:anywhere;border-collapse:colla
 <div class="r" id="mark"></div>
 <div id="ses"></div>
 <div id="price"></div>
+<div id="flow" style="text-align:center;font-size:13px"></div>
 <div class="r"><button id="zi">＋</button><button id="zo">－</button><button id="now">آخرین قیمت</button><button id="pause">توقف به‌روزرسانی</button><button id="save">ذخیره عکس</button></div>
 <details id="rp"><summary>⏪ تمرین بک‌تست</summary>
-<p>روی هر کندل یک بار بزن و «تحلیل تا این کندل» را انتخاب کن.</p>
+<p>روی هر کندل دو بار پشت سر هم بزن تا تحلیل تا همان کندل انجام شود.</p>
 <details><summary>انتخاب با تاریخ</summary>
 <div class="r"><label>از <input type="datetime-local" id="rpFrom"></label></div>
 <div class="r"><label>تا <input type="datetime-local" id="rpTo"></label></div>
@@ -161,7 +162,7 @@ function extra(base,h,ms,bm){
   if(u?ll<sar:hh>sar){sar=u?Math.max(q.ep,hh):Math.min(q.ep,ll);u=!u}
   return{e:k.c*.25+q.e*.75,sar,u}});
 }
-const SHOW={BOLL:1,EMA7:1,SAR:1,'S/R':1,SMC:1,TREND:1,PAT:1,SESS:1,ZONE:1};
+const SHOW={BOLL:1,EMA7:1,SAR:1,'S/R':1,SMC:1,TREND:1,PAT:1,SESS:1,ZONE:1,VOL:1,VWAP:1,RSI:1};
 // روند و کانال: رگرسیون ۵۰ کندل بسته آخر
 function trend(a){
  const w=a.a.slice(-50),n=w.length,mx=(n-1)/2,my=w.reduce((q,k)=>q+k.c,0)/n;
@@ -217,7 +218,7 @@ function draw(){
  if(SHOW.SMC){x.save();x.beginPath();x.rect(0,45,pw,H-45);x.clip();
   const xi=t=>{let i=s;while(i<end-1&&D.base[i].t<t)i++;return X(i)};
   D.A.forEach((a,j)=>{if(!ON[j]||!a)return;
-   for(const[z,n]of[[a.obs.at(-1),'OB'],[a.fvg.at(-1),'FVG']]){if(!z)continue;const l=xi(a.a[z.i].t),y=Y(z.h),h=Y(z.l)-y;
+   for(const[z,n]of[[a.obs.filter(o=>o.d>0?o.l<D.price:o.h>D.price).at(-1),'OB'],[a.fvg.at(-1),'FVG']]){if(!z)continue;const l=xi(a.a[z.i].t),y=Y(z.h),h=Y(z.l)-y;
     x.fillStyle=z.d>0?'rgba(34,197,94,.1)':'rgba(239,68,68,.1)';x.fillRect(l,y,pw-l,h);x.setLineDash([6,4]);x.strokeStyle=COL[j];x.lineWidth=1;x.strokeRect(l,y,pw-l,h);x.setLineDash([]);text(TF[j]+' '+n,l+4,y+16,COL[j],15)}
    const e=a.ev.at(-1);if(e){const l=xi(a.a[e.from].t),q=xi(a.a[e.i].t);line(l,Y(e.v),q,Y(e.v),COL[j],2,[3,3]);text(TF[j]+' '+e.n+(e.d>0?' ↑':' ↓'),(l+q)/2-30,Y(e.v)-5,COL[j],16)}
    for(const[z,n]of[[a.bsl[0],'BSL'],[a.ssl[0],'SSL']])if(z&&z.v<hi&&z.v>lo)lab.push({v:z.v,t:TF[j]+' '+n,c:COL[j]});
@@ -240,6 +241,9 @@ function draw(){
   let i=s;while(i<end-1&&D.base[i].t<q.t)i++;const l=X(i),y=Y(Math.min(q.h,hi)),h=Math.max(8,Y(Math.max(q.l,lo))-y),rgb=q.d>0?'34,197,94':'239,68,68';
   x.fillStyle=`rgba(${rgb},${q.strong?.4:.22})`;x.fillRect(l,y,pw-l,h);x.strokeStyle=`rgb(${rgb})`;x.lineWidth=q.strong?4:2;x.strokeRect(l,y,pw-l,h);
   text(q.n+'  '+f(q.l)+' - '+f(q.h),Math.max(8,Math.min(l+6,pw-330)),q.d>0?y+h+20:y-7,`rgb(${rgb})`,20)}}
+ if(SHOW.VOL){const mv=Math.max(...D.base.slice(s,end).map(k=>k.v||0))||1;for(let i=s;i<end;i++){const k=D.base[i],w=D.base.slice(Math.max(0,i-20),i),av=w.reduce((q,z)=>q+(z.v||0),0)/(w.length||1),big=k.v>av*1.5,h=(k.v||0)/mv*H*.12;x.fillStyle=(k.c>=k.o?'rgba(38,166,154,':'rgba(239,83,80,')+(big?'.9)':'.35)');x.fillRect(X(i)-step*.35,H-h,step*.7,h)}text('VOL',6,H-H*.12-4,'#94a3b8',16)}
+ if(SHOW.VWAP&&MS[TF.indexOf(Q.tf)]<=36e5){let pv=0,vv=0,day=0,prev=null;for(let i=0;i<end;i++){const k=D.base[i],d=Math.floor(k.t/864e5);if(d!=day){day=d;pv=vv=0;prev=null}pv+=(k.h+k.l+k.c)/3*(k.v||0);vv+=k.v||0;if(!vv)continue;const v=pv/vv;if(i>s&&prev!=null&&v<hi&&v>lo)line(X(i-1),Y(prev),X(i),Y(v),'#ec4899',3);prev=v}if(prev!=null)lab.push({v:prev,t:'VWAP',c:'#ec4899'})}
+ if(SHOW.RSI){const z=D.A[TF.indexOf(Q.tf)];if(z){const at=i=>{let j=s;while(j<end-1&&D.base[j].t<z.a[i].t)j++;return X(j)};for(const q of diverge(z).out){if(z.a[q.p.i].t<D.base[s].t)continue;line(at(q.p.i),Y(q.p.v),at(q.q.i),Y(q.q.v),'#e879f9',4);text('واگرایی '+q.n+' RSI',at(q.p.i),Y(q.q.v)+(q.d>0?26:-10),'#e879f9',20)}}}
  lab.sort((a,b)=>b.v-a.v);let prev=40;for(const u of lab)prev=u.y=Math.max(Y(u.v),prev+26);
  let max=H-8;for(let i=lab.length-1;i>=0;i--)max=(lab[i].y=Math.min(lab[i].y,max))-26;
  for(const u of lab){line(pw,Y(u.v),pw+10,u.y,u.c,1);text(u.t+' '+f(u.v),pw+13,u.y+6,u.c,18)}
@@ -251,7 +255,7 @@ function draw(){
   const bw=470,px0=hx<pw/2?pw-bw-8:8;x.fillStyle=T.box;x.fillRect(px0,52,bw,rows.length*30+14);
   rows.forEach(([n,v,c],m)=>{text(n,px0+10,80+m*30,c||T.fg,21);if(v){x.textAlign='right';text(v,px0+bw-10,80+m*30,c||T.fg,21);x.textAlign='left'}})}
  VIEW={s,end};if(MARK){const i=D.base.findIndex(k=>k.t==MARK);if(i>=s&&i<end){line(X(i),45,X(i),H,'#e0b354',3,[8,5]);text('◀ کندل انتخابی',X(i)+6,H-12,'#e0b354',20)}}
- x.fillStyle=T.bg;x.fillRect(0,0,pw,44);text(`Hadi BOLL v15  ${Q.s}  ${Q.ex}  ${Q.tf}  ${new Date().toLocaleString('en-GB')}`,10,32,'#e0b354',24);
+ x.fillStyle=T.bg;x.fillRect(0,0,pw,44);text(`Hadi BOLL v16  ${Q.s}  ${Q.ex}  ${Q.tf}  ${new Date().toLocaleString('en-GB')}`,10,32,'#e0b354',24);
 }
 function mainDir(){
  const v=j=>{const z=D.A[j];if(!z)return 0;const q=judge(z);return q.t>=30&&q.w/q.t*100>=q.base+5?q.d:0},h1=v(3),h4=v(4);
@@ -266,11 +270,11 @@ function signals(){
 function smc(){
  const z=o=>o?`<span style="color:${o.d>0?'#4ade80':'#f87171'}">${f(o.l)}–${f(o.h)}</span>`:'—';
  return'<h3>اسمارت مانی</h3><table><tr><td>تایم</td><td>ساختار</td><td>اوردربلاک</td><td>FVG</td><td>نقدینگی بالا / پایین</td></tr>'+D.A.map((a,j)=>{if(!a)return'';const e=a.ev.at(-1);
-  return`<tr style="color:${COL[j]}"><td dir="ltr">${TF[j]}</td><td>${e?(e.d>0?'صعودی ':'نزولی ')+e.n:'—'}</td><td dir="ltr">${z(a.obs.at(-1))}</td><td dir="ltr">${z(a.fvg.at(-1))}</td><td dir="ltr">${a.bsl[0]?f(a.bsl[0].v):'—'} / ${a.ssl[0]?f(a.ssl[0].v):'—'}</td></tr>`}).join('')+'</table>';
+  return`<tr style="color:${COL[j]}"><td dir="ltr">${TF[j]}</td><td>${e?(e.d>0?'صعودی ':'نزولی ')+e.n:'—'}</td><td dir="ltr">${z(a.obs.filter(o=>o.d>0?o.l<D.price:o.h>D.price).at(-1))}</td><td dir="ltr">${z(a.fvg.at(-1))}</td><td dir="ltr">${a.bsl[0]?f(a.bsl[0].v):'—'} / ${a.ssl[0]?f(a.ssl[0].v):'—'}</td></tr>`}).join('')+'</table>';
 }
 // فقط خانه‌های تغییرکرده عوض می‌شوند تا صفحه نلرزد
 function trends(){
- return'<h3>روند و کانال</h3><table><tr><td>تایم</td><td>روند</td><td>سقف کانال</td><td>کف کانال</td></tr>'+D.A.map((a,j)=>{if(!a)return'';const c=trend(a);return`<tr style="color:${COL[j]}"><td dir="ltr">${TF[j]}</td><td>${c.name}</td><td>${f(c.y1+c.up)}</td><td>${f(c.y1+c.dn)}</td></tr>`}).join('')+'</table>';
+ return'<h3>روند و کانال</h3><table><tr><td>تایم</td><td>روند</td><td>سقف کانال</td><td>کف کانال</td></tr>'+D.A.map((a,j)=>{if(!a)return'';const c=trend(a);return`<tr style="color:${COL[j]}"><td dir="ltr">${TF[j]}</td><td>${D.price>c.y1+c.up||D.price<c.y1+c.dn?c.name+' (شکسته شده)':c.name}</td><td>${f(c.y1+c.up)}</td><td>${f(c.y1+c.dn)}</td></tr>`}).join('')+'</table>';
 }
 // الگوهای چارتی و مفاهیم پرایس اکشن
 function patterns(z){
@@ -325,7 +329,8 @@ function patterns(z){
  if(h2&&l2){if(h2.v>h1.v&&l2.v>l1.v)add('ساختار HH و HL',1,null);else if(h2.v<h1.v&&l2.v<l1.v)add('ساختار LH و LL',-1,null)}
  for(const d of[1,-1])for(let j=n-1;j>n-13;j--){const w=a.slice(j-20,j),lv=d>0?mx(w):mn(w);
   if((a[j].c-lv)*d>0&&(a[j-1].c-lv)*d<=0){if(j>=n-2)add('شکست (Breakout)',d,lv);else if((d>0?a[n-1].l-lv:lv-a[n-1].h)<t*.3&&(c-lv)*d>0)add('پولبک به سطح شکسته (Retest)',d,lv);break}}
- return out.filter(p=>!p.name.startsWith('کانال'));
+ const big=a[n-1].t-a[n-2].t>5e8;
+ return out.filter(p=>!p.name.startsWith('کانال')&&!(big&&(p.name.startsWith('ساختار')||(!p.ok&&p.lv!=null&&Math.abs(c-p.lv)>t*3))));
 }
 function patternTable(){
  return'<h3>الگوهای چارتی و پرایس اکشن</h3><table><colgroup><col style="width:15%"><col></colgroup>'+D.A.map((z,j)=>!z?'':`<tr style="color:${COL[j]}"><td dir="ltr">${TF[j]}</td><td>${patterns(z).map(p=>`${p.d>0?'🟢':p.d<0?'🔴':'⚪'} ${p.name}${p.d&&p.lv!=null?(p.ok?' (تأیید شده، سطح ':' (منتظر شکست ')+f(p.lv)+')':''}`).join('<br>')||'الگویی پیدا نشد'}</td></tr>`).join('')+'</table>';
@@ -441,9 +446,12 @@ function markBar(){
   stopPlay();startReplay(k.t+1,Math.min(Date.now(),k.t+101*bm),true)};
  if(RP){$('m1').onclick=()=>{MARK=0;rpStep(1);markBar()};$('mLive').onclick=exitReplay}
 }
+let tapT=0,tapI=-9,touchAt=0;
 function tap(p){
  const i=Math.floor(p.x/step)+VIEW.s;if(!D||i<0||i>=Math.min(VIEW.end,D.base.length))return;
- MARK=D.base[i].t;draw();markBar();
+ const twice=Date.now()-tapT<600&&Math.abs(i-tapI)<=1;tapT=twice?0:Date.now();tapI=i;
+ if(!twice)return;
+ MARK=D.base[i].t;draw();markBar();$('mGo')?.click();
 }
 const NOW=()=>RP?RP.T:Date.now();
 const closeAt=(k,j)=>{if(TF[j]=='1M'){const d=new Date(k.t);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1)}return k.t+MS[j]};
@@ -526,6 +534,32 @@ function zones(z,price){
   if(q&&f&&Math.max(q.l,f.l)<Math.min(q.h,f.h))return{d,l:Math.max(q.l,f.l),h:Math.min(q.h,f.h),t:q.t,n:q.n+' + Fib',strong:1};
   const x=q||f;return x&&{...x,d}}).filter(Boolean);
 }
+// ===== حجم، VWAP، RSI، Funding/OI و جدول تصمیم =====
+function rsi(a){let g=0,l=0;return a.map((k,i)=>{if(!i)return 50;const d=k.c-a[i-1].c,n=Math.min(i,14);g+=(Math.max(d,0)-g)/n;l+=(Math.max(-d,0)-l)/n;return 100-100/(1+g/(l||1e-12))})}
+function diverge(z){const R=rsi(z.a),out=[];for(const[P,d,n]of[[z.H,-1,'نزولی'],[z.Lo,1,'صعودی']]){const[p,q]=P.slice(-2);if(q&&q.i>z.n-30&&(p.v-q.v)*d>0&&(R[q.i]-R[p.i])*d>2)out.push({p,q,d,n})}return{R:R.at(-1),out}}
+function volRatio(a){const w=a.slice(-21,-1),m=w.reduce((q,k)=>q+(k.v||0),0)/w.length;return m?a.at(-1).v/m:0}
+let FLOW='',flowAt=0,flowKey='';
+async function flow(){
+ if(!Q||RP){$('flow').textContent='';return}
+ const key=Q.ex+Q.s;if(key==flowKey&&Date.now()-flowAt<6e4){$('flow').textContent=FLOW;return}
+ flowKey=key;flowAt=Date.now();const get=async u=>(await fetch(u,{cache:'no-store'})).json(),pc=v=>(v*100).toFixed(4)+'%',big=v=>(v/1e6).toLocaleString('en-US',{maximumFractionDigits:1})+'M';
+ try{if(Q.ex=='bybit'){const b='https://api.bybit.com/v5/market/',t=(await get(`${b}tickers?category=linear&symbol=${Q.s}`)).result.list[0],h=(await get(`${b}open-interest?category=linear&symbol=${Q.s}&intervalTime=1h&limit=25`)).result.list,ch=h.length>1?((h[0].openInterest/h.at(-1).openInterest-1)*100).toFixed(2)+'%':'—';
+   FLOW=`Funding: ${pc(+t.fundingRate)} | OI: $${big(+t.openInterestValue)} | تغییر OI در ۲۴ ساعت: ${ch}`}
+  else if(Q.ex=='binance'){const b='https://fapi.binance.com/fapi/v1/',t=await get(`${b}premiumIndex?symbol=${Q.s}`),o=await get(`${b}openInterest?symbol=${Q.s}`);FLOW=`Funding: ${pc(+t.lastFundingRate)} | OI: $${big(o.openInterest*t.markPrice)}`}
+  else FLOW='Funding و Open Interest برای XT نمایش داده نمی‌شود.';
+ }catch(e){FLOW='Funding و Open Interest دریافت نشد.'}
+ if(!RP&&key==Q.ex+Q.s)$('flow').textContent=FLOW;
+}
+const levels=(j,p)=>{const z=D.A[j];if(!z)return[null,null];const v=z.sup.concat(z.res).map(c=>c.v);return[v.filter(x=>x<p).sort((a,b)=>b-a)[0]??null,v.filter(x=>x>p).sort((a,b)=>a-b)[0]??null]};
+function brief(){
+ const p=D.price,rows=[[5,'دید کلی'],[4,'جهت اصلی'],[3,'ساختار'],[1,'محل تصمیم']],dirs=[];
+ let h='<h3>جدول تصمیم</h3><table><tr><td>تایم</td><td>روند</td><td>حجم / RSI</td><td>حمایت</td><td>مقاومت</td></tr>';
+ for(const[j,role]of rows){const z=D.A[j];if(!z)continue;const c=trend(z),dv=diverge(z),vr=volRatio(z.a),[s,r]=levels(j,p);if(j!=5)dirs.push(c.d);
+  h+=`<tr style="color:${COL[j]}"><td>${TF[j]}<br><small>${role}</small></td><td>${c.name}</td><td>${vr.toFixed(1)}× / ${Math.round(dv.R)}${dv.out.map(x=>'<br>واگرایی '+x.n).join('')}</td><td>${s?f(s):'—'}</td><td>${r?f(r):'—'}</td></tr>`}
+ const all=[1,3,4,5].flatMap(j=>levels(j,p)),up=[...new Set(all.filter(x=>x&&x>p))].sort((a,b)=>a-b),dn=[...new Set(all.filter(x=>x&&x<p))].sort((a,b)=>b-a);
+ const same=dirs.length==3&&dirs[0]&&dirs.every(d=>d==dirs[0]),line=(t,v)=>`<h3 style="font-size:14px">${t} ${v}</h3>`;
+ return h+'</table>'+line('🟢 سناریوی صعود:',up[0]?`بسته‌شدن ۱۵ دقیقه بالای ${f(up[0])}${up[1]?'، هدف '+f(up[1]):''}`:'سطحی بالای قیمت پیدا نشد')+line('🔴 سناریوی نزول:',dn[0]?`بسته‌شدن ۱۵ دقیقه زیر ${f(dn[0])}${dn[1]?'، هدف '+f(dn[1]):''}`:'سطحی زیر قیمت پیدا نشد')+line('⚖️ وضعیت:',same?`هم‌جهت ${dirs[0]>0?'صعودی':'نزولی'} (۴ ساعته تا ۱۵ دقیقه)`:'متناقض یا رنج؛ صبر');
+}
 function patch(el,html){
  const t=document.createElement('div');t.innerHTML=html;
  const a=el.querySelectorAll('tr,td,h3'),b=t.querySelectorAll('tr,td,h3');
@@ -536,7 +570,8 @@ function table(){
  const k=D.base.at(-1),up=D.price>=k.o;
  $('price').innerHTML=`قیمت فعلی ${Q.s}: <b dir="ltr" style="color:${up?'#4ade80':'#f87171'}">${f(D.price)} ${up?'▲':'▼'}</b>`;
  const now=NOW(),p=D.price;
- patch($('top'),summary());
+ patch($('top'),brief()+summary());
+ flow();
  patch($('out'),trends()+signals()+advice()+smc()+patternTable()+'<table><tr><td>تایم</td><td>بالا</td><td>میانی</td><td>پایین</td><td>وضعیت</td><td>بسته شدن</td></tr>'+D.B.map((b,j)=>{const z=b.at(-1);if(!z)return'';
   const sec=Math.floor((bk(bk(now,MS[j])+MS[j]*1.2,MS[j])-now)/1000),h=Math.floor(sec/3600),m=Math.floor(sec/60)%60;
   return`<tr style="color:${COL[j]}"><td dir="ltr">${TF[j]}</td>${z.map(a=>`<td>${f(a)}</td>`).join('')}<td>${p>z[0]?'بالای باند':p<z[2]?'زیر باند':p>z[1]?'نیمه بالا':'نیمه پایین'}</td><td dir="ltr">${h>48?Math.floor(h/24)+'d '+h%24+':':h?h+':':''}${String(m).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}</td></tr>`}).join('')+'</table><table><tr><td>تایم</td><td>EMA7</td><td>قیمت نسبت به EMA7</td><td>SAR</td><td>جهت SAR</td></tr>'+D.X.map((e,j)=>{const q=e.at(-1);return q?`<tr style="color:${COL[j]}"><td dir="ltr">${TF[j]}</td><td>${f(q.e)}</td><td>${p>q.e?'بالا':'پایین'}</td><td>${f(q.sar)}</td><td>${q.u?'▲ صعودی':'▼ نزولی'}</td></tr>`:''}).join('')+'</table>');
@@ -574,10 +609,10 @@ const move=(id,e)=>{if(!P.has(id))return;const q=px(e),p=P.get(id);last=pt(e);
  P.set(id,q);draw()};
 const up=id=>{if(!P.has(id))return;clearTimeout(timer);const short=!HOLD&&P.size==1&&Math.hypot(last.x-start.x,last.y-start.y)<15;P.delete(id);if(HOLD){HOLD=null;draw()}else if(short)tap(last)};
 const each=(e,fn)=>{for(const t of e.changedTouches)fn(t.identifier,t)};
-cv.addEventListener('touchstart',e=>each(e,down),{passive:true});
+cv.addEventListener('touchstart',e=>{touchAt=Date.now();each(e,down)},{passive:true});
 cv.addEventListener('touchmove',e=>{if(HOLD||P.size==2)e.preventDefault();each(e,move)},{passive:false});
-for(const n of['touchend','touchcancel'])cv.addEventListener(n,e=>{if(HOLD)e.preventDefault?.();each(e,up)});
-cv.onmousedown=e=>down('m',e);addEventListener('mousemove',e=>move('m',e));addEventListener('mouseup',()=>up('m'));
+for(const n of['touchend','touchcancel'])cv.addEventListener(n,e=>{touchAt=Date.now();if(HOLD)e.preventDefault?.();each(e,up)});
+cv.onmousedown=e=>{if(Date.now()-touchAt>800)down('m',e)};addEventListener('mousemove',e=>move('m',e));addEventListener('mouseup',()=>up('m'));
 cv.oncontextmenu=e=>e.preventDefault();
 $('pause').onclick=()=>{PAUSE=!PAUSE;$('pause').textContent=PAUSE?'ادامه به‌روزرسانی':'توقف به‌روزرسانی'};
 $('zi').onclick=()=>{N*=.75;draw()};$('zo').onclick=()=>{N*=1.33;draw()};$('now').onclick=()=>{off=0;draw()};
