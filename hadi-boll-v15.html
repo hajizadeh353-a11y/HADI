@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes"><title>Hadi BOLL v21</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><title>Hadi BOLL v22</title>
 <style>
 body{margin:0;background:#080b11;color:#e8edf5;font:15px/1.8 Tahoma,sans-serif;padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom)}
 .r{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;align-items:center}
@@ -23,13 +23,22 @@ body.light td{border-color:#d5dde8}
 #rp{border:1px solid #8886;border-radius:6px;padding:6px 8px;margin:8px 0}
 summary{font-weight:bold;cursor:pointer}
 table{width:100%;table-layout:fixed;overflow-wrap:anywhere;border-collapse:collapse;font-size:12px}td{border-bottom:1px solid #2a3a57;padding:3px}
+td,th{text-align:center!important}
+fieldset{border:1px solid #8886;border-radius:6px;margin:4px 0;padding:0 6px 3px;min-width:0}legend{font-size:11px;opacity:.8}
+#boxes,#inds{display:grid;grid-template-columns:repeat(4,1fr);gap:0 4px;font-size:13px}#inds{grid-template-columns:repeat(5,1fr);font-size:11px}
+#boxes label,#inds label{display:flex;align-items:center;gap:2px;white-space:nowrap}#boxes input,#inds input{margin:0;padding:0;width:15px;height:15px}
+#ex,#tf,#sym,#theme,#go{font-size:13px;padding:5px;min-width:0}
+#rsiv{direction:ltr;text-align:left;font-size:13px;min-height:1.6em}#rb{height:auto;margin:0 auto}
 </style></head><body>
 <div class="r"><select id="ex"><option value="bybit" selected>Bybit</option><option value="binance">Binance</option><option value="xt">XT</option></select>
 <input id="sym" value="BTCUSDT" dir="ltr" autocapitalize="characters"><select id="tf"><option value="5m" selected>کندل ۵ دقیقه</option><option value="15m">کندل ۱۵ دقیقه</option><option value="30m">کندل ۳۰ دقیقه</option><option value="1h">کندل ۱ ساعته</option><option value="4h">کندل ۴ ساعته</option><option value="1d">کندل روزانه</option><option value="1w">کندل هفتگی</option><option value="1M">کندل ماهانه</option></select><button id="theme">روشن / تیره</button><button id="go">نمایش</button></div>
-<div class="r" id="boxes" dir="ltr"></div>
+<fieldset><legend>تایم‌فریم</legend><div id="boxes" dir="ltr"></div></fieldset>
+<fieldset><legend>اندیکاتورها</legend><div id="inds" dir="ltr"></div></fieldset>
 <div id="msg"></div>
 <canvas id="c"></canvas>
 <div class="r" id="mark"></div>
+<div id="rsiv"></div>
+<canvas id="rb" width="1000" height="150"></canvas>
 <div id="ses"></div>
 <div id="price"></div>
 <div id="flow" style="text-align:center;font-size:13px"></div>
@@ -162,7 +171,7 @@ function extra(base,h,ms,bm){
   if(u?ll<sar:hh>sar){sar=u?Math.max(q.ep,hh):Math.min(q.ep,ll);u=!u}
   return{e:k.c*.25+q.e*.75,sar,u}});
 }
-const SHOW={BOLL:1,EMA7:1,SAR:1,'S/R':1,SMC:1,TREND:1,PAT:1,SESS:1,ZONE:1,VOL:0,CVOL:1,CLOSE:1,VWAP:1,RSI:1};
+const SHOW={BOLL:1,EMA7:1,SAR:1,'S/R':1,SMC:1,TREND:1,PAT:1,SESS:1,ZONE:1,VOL:0,CVOL:1,CLOSE:1,VWAP:1,RSI:1,RSIBAR:1};
 // روند و کانال: رگرسیون ۵۰ کندل بسته آخر
 function trend(a){
  const w=a.a.slice(-50),n=w.length,mx=(n-1)/2,my=w.reduce((q,k)=>q+k.c,0)/n;
@@ -187,7 +196,7 @@ function build(q,all){
 }
 function draw(){
  sessions();
- if(!D)return;const cv=$('c'),phone=innerWidth<700,W=phone?1000:1650,H=phone?1300:950;
+ if(!D){$('rsiv').innerHTML='';return}const cv=$('c'),phone=innerWidth<700,W=phone?1000:1650,H=phone?1300:950;
  if(cv.width!=W||cv.height!=H){cv.width=W;cv.height=H}
  const x=cv.getContext('2d'),n=D.base.length;x.direction='ltr';N=Math.round(Math.max(10,Math.min(N,n,300)));off=Math.max(0,Math.min(off,n-N));
  const end=n-Math.round(off),s=end-N,pw=W-165;step=pw/(N+1);
@@ -254,8 +263,8 @@ function draw(){
   TF.forEach((t,j)=>{if(!ON[j])return;const bb=D.B[j][i],q=D.X[j][i];if(bb)rows.push([t+' BOLL',bb.map(f).join(' / '),COL[j]]);if(q)rows.push([t+' EMA7 / SAR',f(q.e)+' / '+f(q.sar),COL[j]])});
   const bw=470,px0=hx<pw/2?pw-bw-8:8;x.fillStyle=T.box;x.fillRect(px0,52,bw,rows.length*30+14);
   rows.forEach(([n,v,c],m)=>{text(n,px0+10,80+m*30,c||T.fg,21);if(v){x.textAlign='right';text(v,px0+bw-10,80+m*30,c||T.fg,21);x.textAlign='left'}})}
- VIEW={s,end};if(MARK){const i=D.base.findIndex(k=>k.t==MARK);if(i>=s&&i<end){line(X(i),45,X(i),H,'#e0b354',3,[8,5]);text('◀ کندل انتخابی',X(i)+6,H-12,'#e0b354',20)}}
- x.fillStyle=T.bg;x.fillRect(0,0,pw,44);text(`Hadi BOLL v21  ${Q.s}  ${Q.ex}  ${Q.tf}  ${new Date().toLocaleString('en-GB')}`,10,32,'#e0b354',24);
+ VIEW={s,end};setTimeout(rsiBar);if(MARK){const i=D.base.findIndex(k=>k.t==MARK);if(i>=s&&i<end){line(X(i),45,X(i),H,'#e0b354',3,[8,5]);text('◀ کندل انتخابی',X(i)+6,H-12,'#e0b354',20)}}
+ x.fillStyle=T.bg;x.fillRect(0,0,pw,44);text(`Hadi BOLL v22  ${Q.s}  ${Q.ex}  ${Q.tf}  ${new Date().toLocaleString('en-GB')}`,10,32,'#e0b354',24);
 }
 function mainDir(){
  const v=j=>{const z=D.A[j];if(!z)return 0;const q=judge(z);return q.t>=30&&q.w/q.t*100>=q.base+5?q.d:0},h1=v(3),h4=v(4);
@@ -599,6 +608,23 @@ function brief(){
  const same=dirs.length==3&&dirs[0]&&dirs.every(d=>d==dirs[0]),line=(t,v)=>`<h3 style="font-size:14px">${t} ${v}</h3>`;
  return verdict()+h+'</table>'+line('🟢 سناریوی صعود:',up[0]?`بسته‌شدن ۱۵ دقیقه بالای ${f(up[0])}${up[1]?'، هدف '+f(up[1]):''}`:'سطحی بالای قیمت پیدا نشد')+line('🔴 سناریوی نزول:',dn[0]?`بسته‌شدن ۱۵ دقیقه زیر ${f(dn[0])}${dn[1]?'، هدف '+f(dn[1]):''}`:'سطحی زیر قیمت پیدا نشد')+line('⚖️ وضعیت:',same?`هم‌جهت ${dirs[0]>0?'صعودی':'نزولی'} (۴ ساعته تا ۱۵ دقیقه)`:'متناقض یا رنج؛ صبر');
 }
+// عدد RSI تایم‌های تیک‌خورده و نوار باریک زیر چارت
+function rsiBar(){
+ const cv=$('rb'),main=$('c'),rows=[];
+ TF.forEach((t,j)=>{const z=D.A[j];if(ON[j]&&z)rows.push({t,j,R:rsi(z.a),a:z.a})});
+ const html=rows.map(q=>`<span style="color:${COL[q.j]};margin-right:14px">RSI ${q.t}: <b>${Math.round(q.R.at(-1))}</b></span>`).join('');
+ if($('rsiv').innerHTML!=html)$('rsiv').innerHTML=html;
+ cv.style.display=SHOW.RSIBAR?'block':'none';if(!SHOW.RSIBAR)return;
+ const W=main.width,H=W<1200?150:120;if(cv.width!=W||cv.height!=H){cv.width=W;cv.height=H}
+ cv.style.width=main.clientWidth?main.clientWidth+'px':'100%';
+ const x=cv.getContext('2d'),pw=W-165,{s,end}=VIEW,bm=MS[TF.indexOf(Q.tf)],Y=v=>6+(100-v)/100*(H-12);
+ x.direction='ltr';x.fillStyle=T.bg;x.fillRect(0,0,W,H);x.font='18px Tahoma';
+ for(const v of[70,50,30]){x.strokeStyle='#64748b';x.lineWidth=1;x.setLineDash([5,5]);x.beginPath();x.moveTo(0,Y(v));x.lineTo(pw,Y(v));x.stroke();if(v!=50){x.fillStyle='#94a3b8';x.fillText(v,pw+13,Y(v)+6)}}
+ x.setLineDash([]);x.fillStyle='#94a3b8';x.fillText('RSI',6,18);
+ for(const q of rows){x.strokeStyle=COL[q.j];x.lineWidth=2.5;x.beginPath();let k=-1,on=false;
+  for(let i=s;i<end;i++){const t=D.base[i].t+bm;while(k+1<q.a.length&&q.a[k+1].t+MS[q.j]<=t)k++;if(k<0)continue;const px=(i-s+.5)*step,py=Y(q.R[k]);on?x.lineTo(px,py):x.moveTo(px,py);on=true}
+  x.stroke()}
+}
 function patch(el,html){
  const t=document.createElement('div');t.innerHTML=html;
  const a=el.querySelectorAll('tr,td,h3'),b=t.querySelectorAll('tr,td,h3');
@@ -622,7 +648,7 @@ async function refresh(){
  busy=false;if(q!=Q)refresh();
 }
 TF.forEach((t,j)=>{const l=document.createElement('label');l.style.color=COL[j];l.innerHTML=`<input type="checkbox" ${ON[j]?'checked':''}> ${t}`;l.firstChild.onchange=e=>{ON[j]=e.target.checked?1:0;draw()};$('boxes').appendChild(l)});
-Object.keys(SHOW).forEach(k=>{const l=document.createElement('label');l.innerHTML=`<input type="checkbox" ${SHOW[k]?'checked':''}> ${k}`;l.firstChild.onchange=e=>{SHOW[k]=e.target.checked?1:0;draw()};$('boxes').appendChild(l)});
+Object.keys(SHOW).forEach(k=>{const l=document.createElement('label');l.innerHTML=`<input type="checkbox" ${SHOW[k]?'checked':''}> ${k}`;l.firstChild.onchange=e=>{SHOW[k]=e.target.checked?1:0;draw()};$('inds').appendChild(l)});
 $('rpGo').onclick=()=>startReplay(+new Date($('rpFrom').value),Math.min(+new Date($('rpTo').value),Date.now()));
 $('rpAll').onclick=()=>{if(!RP){$('rpMsg').textContent='اول «شروع بازپخش» را بزن.';return}stopPlay();RP.vote=null;RP.last='';
  RP.T=closeAt(RP.H[RP.bi].filter(k=>closeAt(k,RP.bi)<=RP.end).at(-1),RP.bi);off=0;
