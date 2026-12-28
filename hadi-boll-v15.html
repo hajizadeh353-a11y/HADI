@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes"><title>Hadi BOLL v24</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><title>Hadi BOLL v25</title>
 <style>
 body{margin:0;background:#080b11;color:#e8edf5;font:15px/1.8 Tahoma,sans-serif;padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom)}
 .r{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;align-items:center}
@@ -94,7 +94,20 @@ function sar(a){
   r.push({s,up})}
  return r;
 }
-function analyze({a,live,price}){
+function analyze(x){const z=analyzeBase(x);refine(z);return z}
+// هدف‌ها از اولین مانع واقعی: حمایت/مقاومت، ZONE، سقف و کف برابر و روز قبل
+function refine(z){
+ const q=z.plan;if(!q)return;const d=z.side,e=z.p,a=z.a,risk=Math.abs(e-q.sl),V=(d>0?z.res:z.sup).map(c=>c.v);
+ for(const y of zones(z,e))if(y.d==-d)V.push(d>0?y.l:y.h);
+ const P=(d>0?z.H:z.Lo).filter(p=>p.i>z.n-150);
+ for(let i=1;i<P.length;i++)if(Math.abs(P[i].v-P[i-1].v)<z.atr*.2){const v=d>0?Math.max(P[i].v,P[i-1].v):Math.min(P[i].v,P[i-1].v);if(!a.slice(P[i].i+1).some(k=>d>0?k.h>v:k.l<v))V.push(v)}
+ const day=Math.floor(a.at(-1).t/864e5),y=a.filter(k=>Math.floor(k.t/864e5)==day-1);
+ if(y.length)V.push(d>0?Math.max(...y.map(k=>k.h)):Math.min(...y.map(k=>k.l)));
+ const ahead=V.filter(v=>(v-e)*d>0).sort((m,n)=>(m-n)*d),far=ahead.filter(v=>(v-e)*d>=risk);
+ q.blocked=ahead.length>far.length;q.wall=ahead[0];
+ q.t1=far[0]??e+d*1.5*risk;q.t2=far.find(v=>(v-q.t1)*d>z.atr*.3)??e+d*Math.max(2.5*risk,Math.abs(q.t1-e)+risk);q.rr=Math.abs(q.t1-e)/risk;
+}
+function analyzeBase({a,live,price}){
  const n=a.length,C=a.map(k=>k.c),E=[7,25,99].map(p=>ema(C,p)),B=boll(C),S=sar(a),last=a[n-1],p=last.c;
  const atr=a.slice(-14).reduce((s,k)=>s+k.h-k.l,0)/14,L=3,H=[],Lo=[],ev=[],ob=[];
  let lh=null,ll=null,trend=0,sweep=0;
@@ -260,7 +273,7 @@ function draw(){
  if(SHOW.RSI){const z=D.A[TF.indexOf(Q.tf)];if(z){const at=i=>{let j=s;while(j<end-1&&D.base[j].t<z.a[i].t)j++;return X(j)};for(const q of diverge(z).out){if(z.a[q.p.i].t<D.base[s].t)continue;line(at(q.p.i),Y(q.p.v),at(q.q.i),Y(q.q.v),'#e879f9',4);text('واگرایی '+q.n+' RSI',at(q.p.i),Y(q.q.v)+(q.d>0?26:-10),'#e879f9',20)}}}
  if(SHOW.LIQ){const z=D.A[TF.indexOf(Q.tf)];if(z)for(const q of liquidity(z)){if(q.v>hi||q.v<lo)continue;const h=Math.max(6,Math.abs(Y(q.v-z.atr*.12)-Y(q.v+z.atr*.12)));x.fillStyle='rgba(250,204,21,.22)';x.fillRect(pw*.6,Y(q.v)-h/2,pw*.4,h);const t=(q.sweep?'Sweep ':'LIQ ')+q.n;text(t,pw*.6+4,Y(q.v)+6,'#eab308',17);lab.push({v:q.v,t,c:'#eab308'})}}
  tradeList();
- if(SHOW.TRADE){let col=0;const w=pw*.2;TF.forEach((t,j)=>{const q=ON[j]&&trade(j);if(!q||q.old)return;
+ if(SHOW.TRADE){let col=0;const w=pw*.2;TF.forEach((t,j)=>{const q=ON[j]&&trade(j);if(!q||q.old||q.blocked)return;
   const l=pw-w*(++col),box=(v,rgb)=>{const y=Math.min(Y(q.e),Y(v)),h=Math.abs(Y(v)-Y(q.e));x.fillStyle=`rgba(${rgb},${q.ok?.38:.2})`;x.fillRect(l,y,w-6,h);x.setLineDash(q.ok?[]:[6,4]);x.strokeStyle=`rgb(${rgb})`;x.lineWidth=2;x.strokeRect(l,y,w-6,h);x.setLineDash([])};
   x.save();x.beginPath();x.rect(0,45,pw,H-45);x.clip();box(q.t1,'34,197,94');box(q.sl,'239,68,68');line(l,Y(q.e),l+w-6,Y(q.e),T.fg,3);
   text(t+' '+(q.d>0?'LONG':'SHORT'),l+4,Y(q.e)-6,T.fg,17);text('TP '+f(q.t1),l+4,Y(q.t1)+(q.d>0?18:-6),'#22c55e',16);text('SL '+f(q.sl),l+4,Y(q.sl)+(q.d>0?-6:18),'#ef4444',16);text('R:R '+q.rr.toFixed(1),l+4,Y(q.e)+18,T.fg,15);x.restore()})}
@@ -275,7 +288,7 @@ function draw(){
   const bw=470,px0=hx<pw/2?pw-bw-8:8;x.fillStyle=T.box;x.fillRect(px0,52,bw,rows.length*30+14);
   rows.forEach(([n,v,c],m)=>{text(n,px0+10,80+m*30,c||T.fg,21);if(v){x.textAlign='right';text(v,px0+bw-10,80+m*30,c||T.fg,21);x.textAlign='left'}})}
  VIEW={s,end};setTimeout(rsiBar);if(MARK){const i=D.base.findIndex(k=>k.t==MARK);if(i>=s&&i<end){line(X(i),45,X(i),H,'#e0b354',3,[8,5]);text('◀ کندل انتخابی',X(i)+6,H-12,'#e0b354',20)}}
- x.fillStyle=T.bg;x.fillRect(0,0,pw,44);text(`Hadi BOLL v24  ${Q.s}  ${Q.ex}  ${Q.tf}  ${new Date().toLocaleString('en-GB')}`,10,32,'#e0b354',24);
+ x.fillStyle=T.bg;x.fillRect(0,0,pw,44);text(`Hadi BOLL v25  ${Q.s}  ${Q.ex}  ${Q.tf}  ${new Date().toLocaleString('en-GB')}`,10,32,'#e0b354',24);
 }
 function mainDir(){
  const v=j=>{const z=D.A[j];if(!z)return 0;const q=judge(z);return q.ok?q.d:0},h1=v(3),h4=v(4);
@@ -285,7 +298,7 @@ function signals(){
  const p=D.price,n=D.A.slice(0,5).filter(a=>a.side>0).length,m=D.A.slice(0,5).filter(a=>a.side<0).length;
  return`<h3>سطوح فنی خام (خرید ${n}، فروش ${m} از ۵ تایم)</h3><table><tr><td>تایم</td><td>پیشنهاد</td><td>ورود</td><td>حد ضرر</td><td>هدف ۱</td><td>هدف ۲</td></tr>`+D.A.map((a,j)=>{if(!a)return'';
   const q=a.plan,old=q&&((p-q.sl)*a.side<=0||(p-q.t1)*a.side>=0||Math.abs(p-a.p)>Math.abs(a.p-q.sl)*.25);
-  return`<tr style="color:${old?'#8fa0bd':a.side>0?'#4ade80':a.side<0?'#f87171':'#e8edf5'}"><td dir="ltr">${TF[j]}</td><td>${a.side>0?'خرید':a.side<0?'فروش':'صبر'}${old?' (منقضی)':''}</td>${q&&!old?[a.p,q.sl,q.t1,q.t2].map(v=>`<td>${f(v)}</td>`).join(''):'<td>—</td>'.repeat(4)}</tr>`}).join('')+'</table>';
+  return`<tr style="color:${old?'#8fa0bd':a.side>0?'#4ade80':a.side<0?'#f87171':'#e8edf5'}"><td dir="ltr">${TF[j]}</td><td>${a.side>0?'خرید':a.side<0?'فروش':'صبر'}${old?' (منقضی)':q?.blocked?' (ارزش ندارد)':''}</td>${q&&!old&&!q.blocked?[a.p,q.sl,q.t1,q.t2].map(v=>`<td>${f(v)}</td>`).join(''):'<td>—</td>'.repeat(4)}</tr>`}).join('')+'</table>';
 }
 function smc(){
  const z=o=>o?`<span style="color:${o.d>0?'#4ade80':'#f87171'}">${f(o.l)}–${f(o.h)}</span>`:'—';
@@ -657,11 +670,11 @@ function liquidity(z){
 // پیشنهاد معاملاتی هر تایم: منقضی، کم‌ارزش یا تأیید نشده بودن مشخص می‌شود
 function trade(j){
  const z=D.A[j];if(!z||!z.plan)return null;const{sl,t1,rr}=z.plan,d=z.side,p=D.price,q=judge(z);
- return{d,e:z.p,sl,t1,rr,ok:q.ok&&q.d==d,old:(p-sl)*d<=0||(p-t1)*d>=0||Math.abs(p-z.p)>Math.abs(z.p-sl)*.25,t:z.a.at(-1).t};
+ return{blocked:z.plan.blocked,wall:z.plan.wall,d,e:z.p,sl,t1,rr,ok:q.ok&&q.d==d,old:(p-sl)*d<=0||(p-t1)*d>=0||Math.abs(p-z.p)>Math.abs(z.p-sl)*.25,t:z.a.at(-1).t};
 }
 function tradeList(){
  const el=$('trade');if(!SHOW.TRADE){el.innerHTML='';return}
- const html=TF.map((t,j)=>{const q=trade(j);return`<span style="display:inline-block;margin-left:12px;color:${COL[j]}">${t}: ${!q?'صبر':q.old?'منقضی':`<b style="color:${q.d>0?'#22a55e':'#ef4444'}">${q.d>0?'LONG':'SHORT'}</b> ${q.ok?'✅':'(تأیید نشده)'}${q.rr<1?' ⚠️سود کمتر از ضرر':''}`}</span>`}).join('');
+ const html=TF.map((t,j)=>{const q=trade(j);return`<span style="display:inline-block;margin-left:12px;color:${COL[j]}">${t}: ${!q?'صبر':q.old?'منقضی':q.blocked?`ارزش ندارد (مانع ${f(q.wall)})`:`<b style="color:${q.d>0?'#22a55e':'#ef4444'}">${q.d>0?'LONG':'SHORT'}</b> ${q.ok?'✅':'(تأیید نشده)'}${q.rr<1?' ⚠️سود کمتر از ضرر':''}`}</span>`}).join('');
  if(el.innerHTML!=html)el.innerHTML=html;
 }
 function patch(el,html){
@@ -708,7 +721,7 @@ function simPlan(a,cost){
  const out=[];let busy=0,prev=0;
  for(let i=500;i<a.length-1;i++){if(i<busy)continue;
   const z=analyze({a:a.slice(i-499,i+1),live:null,price:a[i].c}),d=z.side,fresh=d&&d!=prev;prev=d;if(!fresh)continue;
-  const{sl,t1}=z.plan,e=a[i+1].o,risk=(e-sl)*d;if(risk<=0||(t1-e)*d<=0)continue;
+  const{sl,t1,blocked}=z.plan;if(blocked)continue;const e=a[i+1].o,risk=(e-sl)*d;if(risk<=0||(t1-e)*d<=0)continue;
   for(let j=i+1;j<a.length;j++){const k=a[j],hs=d>0?k.l<=sl:k.h>=sl,ht=d>0?k.h>=t1:k.l<=t1;
    if(hs||ht){const exit=hs?(d>0?Math.min(sl,k.o):Math.max(sl,k.o)):t1;out.push({i,r:((exit-e)*d-(e+exit)*cost)/risk});busy=j;break}}}
  return out;
